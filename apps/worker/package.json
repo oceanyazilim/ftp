@@ -1,0 +1,26 @@
+{
+  "name": "@ocean/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "node build.mjs",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ocean/database": "*",
+    "@ocean/delivery": "*",
+    "@ocean/excel": "*",
+    "@ocean/metadata": "*",
+    "@ocean/partner-adapters": "*",
+    "@ocean/partner-zvonko-digital": "*",
+    "@ocean/security": "*",
+    "@ocean/services": "*",
+    "@ocean/shared": "*",
+    "@ocean/storage": "*",
+    "bullmq": "5.81.6",
+    "ioredis": "5.11.1"
+  }
+}

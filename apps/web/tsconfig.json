@@ -1,0 +1,69 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@ocean/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@ocean/shared/*": [
+        "../../packages/shared/src/*"
+      ],
+      "@ocean/database": [
+        "../../packages/database/src/index.ts"
+      ],
+      "@ocean/security": [
+        "../../packages/security/src/index.ts"
+      ],
+      "@ocean/auth": [
+        "../../packages/auth/src/index.ts"
+      ],
+      "@ocean/metadata": [
+        "../../packages/metadata/src/index.ts"
+      ],
+      "@ocean/validation": [
+        "../../packages/validation/src/index.ts"
+      ],
+      "@ocean/storage": [
+        "../../packages/storage/src/index.ts"
+      ],
+      "@ocean/excel": [
+        "../../packages/excel/src/index.ts"
+      ],
+      "@ocean/partner-adapters": [
+        "../../packages/partner-adapters/core/src/index.ts"
+      ],
+      "@ocean/partner-zvonko-digital": [
+        "../../packages/partner-adapters/zvonko-digital/src/index.ts"
+      ],
+      "@ocean/delivery": [
+        "../../packages/delivery/src/index.ts"
+      ],
+      "@ocean/services": [
+        "../../packages/services/src/index.ts"
+      ]
+    },
+    "allowJs": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next"
+  ]
+}

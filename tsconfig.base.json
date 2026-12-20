@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": false,
+    "verbatimModuleSyntax": false,
+    "jsx": "preserve",
+    "baseUrl": ".",
+    "paths": {
+      "@ocean/shared": ["packages/shared/src/index.ts"],
+      "@ocean/database": ["packages/database/src/index.ts"],
+      "@ocean/security": ["packages/security/src/index.ts"],
+      "@ocean/auth": ["packages/auth/src/index.ts"],
+      "@ocean/metadata": ["packages/metadata/src/index.ts"],
+      "@ocean/validation": ["packages/validation/src/index.ts"],
+      "@ocean/storage": ["packages/storage/src/index.ts"],
+      "@ocean/excel": ["packages/excel/src/index.ts"],
+      "@ocean/partner-adapters": ["packages/partner-adapters/core/src/index.ts"],
+      "@ocean/partner-zvonko-digital": ["packages/partner-adapters/zvonko-digital/src/index.ts"],
+      "@ocean/delivery": ["packages/delivery/src/index.ts"],
+      "@ocean/services": ["packages/services/src/index.ts"]
+    }
+  }
+}

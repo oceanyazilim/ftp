@@ -1,0 +1,5 @@
+/** Shared (server + client) rights-case option lists. */
+export const PLATFORMS = [["SPOTIFY", "Spotify"], ["YOUTUBE", "YouTube"], ["APPLE_MUSIC", "Apple Music"], ["DEEZER", "Deezer"], ["TIKTOK", "TikTok"], ["META", "Meta"], ["OTHER", "Other"]] as const;
+export const CATEGORIES = [["SOUND_RECORDING_CLAIM", "Sound recording claim"], ["COMPOSITION_CLAIM", "Composition claim"], ["AUDIO_FINGERPRINT_MATCH", "Audio fingerprint match"], ["ARTWORK_COPYRIGHT", "Artwork copyright"], ["UNAUTHORIZED_DISTRIBUTION", "Unauthorized distribution"], ["OWNERSHIP_CONFLICT", "Ownership conflict"], ["CONTENT_ID_CONFLICT", "Content ID conflict"], ["TAKEDOWN_REQUEST", "Takedown request"], ["OTHER", "Other"]] as const;
+export const ACTIONS = [["REVIEW", "Review"], ["DISPUTE", "Dispute"], ["RELEASE_CLAIM", "Release claim"], ["ACCEPT_CLAIM", "Accept claim"], ["PROVIDE_EVIDENCE", "Provide evidence"], ["NONE", "No action"]] as const;
+export const STATUSES = [["OPEN", "Open"], ["IN_REVIEW", "In review"], ["RESPONDED", "Responded"], ["ESCALATED", "Escalated"], ["RESOLVED", "Resolved"], ["DISMISSED", "Dismissed"]] as const;

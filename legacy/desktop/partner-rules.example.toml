@@ -1,0 +1,140 @@
+# =====================================================================
+#  Ocean Delivery — Zvonko Digital teslimat kuralları (ÖRNEK)
+# ---------------------------------------------------------------------
+#  Kopyalayın:  partner-rules.example.toml  ->  partner-rules.toml
+#
+#  Bu dosyada GİZLİ BİLGİ YOKTUR (port, parola, anahtar burada değil;
+#  onlar .env.local'da). Kurallar partnerden teyit geldikçe doldurulur.
+#
+#  Her kural için alanlar:
+#    value        = gerçek değer, bilinmiyorsa ""  (boş = bilinmiyor)
+#    status       = "unconfirmed" | "confirmed" | "not_applicable"
+#    source       = "manual" | "partner_message" | "user_confirmation"
+#    confirmed_at = "YYYY-MM-DD" veya ""
+#    note         = hassas olmayan kısa açıklama
+#
+#  ÖNEMLİ: status = "confirmed" olmayan bir kural canlı teslimatta
+#  KULLANILMAZ. Uygulama bunu "Partner teyidi bekleniyor" diye gösterir
+#  ve ilgili adımı (medya yükleme, Excel gönderme vb.) kilitli tutar.
+# =====================================================================
+
+
+# ---------------------------------------------------------------------
+#  1. Kesinleşmiş profil kuralları (bilgi amaçlı — değiştirmeyin)
+# ---------------------------------------------------------------------
+[profile]
+delivery_method        = "excel+sftp"
+audio_format           = "wav"
+artwork_format         = "jpg"
+artwork_size_px        = 1400          # 1400 x 1400
+copyright_share_pct    = 100           # Excel'e 1 (yüzde biçimli) yazılır
+instrumental_no_lyricist = true
+default_genre          = "Electronic"  # varsayılan; yayına göre değiştirilebilir
+worldwide_code         = "WW"
+catalog_code_max_len   = 10
+
+
+# ---------------------------------------------------------------------
+#  2. Teyit bekleyen kurallar — partnerden cevap geldikçe doldurun
+# ---------------------------------------------------------------------
+
+# Her yayın ayrı klasörde mi? Klasör adı nasıl? (örn. "{UPC}")
+[rules.release_folder]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "Canlı teslimatın hedef klasörünü belirler."
+
+# WAV / kapak için zorunlu ad düzeni? (örn. "track_{NNN}.wav, image.jpg")
+[rules.asset_naming]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "Kılavuzun DDEX bölümü track_1.wav / image.jpg örneği veriyor; Excel için teyit yok."
+
+# Excel dosyasının zorunlu adı var mı? (örn. "{UPC}.xlsx")
+[rules.excel_filename]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = ""
+
+# Excel nasıl teslim edilir?  "sftp" | "email" | başka
+[rules.excel_submission_method]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "sftp değilse Excel otomatik yüklenmez; yerel dosya olarak üretilir."
+
+# Excel SFTP'ye gidecekse hangi klasör? (yalnız yukarıdaki "sftp" ise)
+[rules.excel_remote_path]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = ""
+
+# Excel M/N sütunlarındaki "Link" biçimi.
+# Örnekler: "ftp://.../{path}", "/upload/{UPC}/track_001.wav", "track_001.wav"
+# Şablondaki örnek ftp:// kullanıyor; sizin hesabınız için teyit gerekli.
+[rules.media_reference_format]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "Teyit edilmeden teslimata hazır nihai Excel üretilmez."
+
+# Yükleme sonrası işlem nasıl başlar?  "automatic" | "notify" | "marker_file"
+[rules.import_trigger]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = ""
+
+# İşaret dosyası (yalnız import_trigger = "marker_file" ise).
+# Kullanılmıyorsa status = "not_applicable" yapın.
+# Örnek value: "delivery.complete (boş dosya, yayın klasörünün içinde, en son)"
+[rules.completion_marker]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "delivery.complete kılavuzda yalnızca DDEX için geçiyor."
+
+# Geçici ad / staging izinli mi?  örn. ".part uzantısı yok sayılıyor" | "izin yok"
+[rules.staging_policy]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "Belirsizken uygulama doğrudan son adla yükler ve marker'ı en sona bırakır."
+
+# Aynı UPC yeniden gönderilirse ne yapılmalı? Üzerine yazılabilir mi?
+[rules.redelivery_policy]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "Teyit yokken ilk teslimat serbest, aynı UPC'nin yeniden gönderimi kilitli."
+
+# Kabul/red sonucu hangi kanaldan gelir? (örn. "e-posta", "panel")
+[rules.acknowledgement_method]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "Belirsizken durum: 'Yüklendi — partner onayı bekleniyor'."
+
+# Prodüktör bilgisi istenirse nereye gider? (şablonda prodüktör sütunu yok)
+# İstenmiyorsa status = "not_applicable".
+[rules.producer_mapping]
+value = ""
+status = "unconfirmed"
+source = "manual"
+confirmed_at = ""
+note = "Prodüktör asla otomatik besteci sütununa yazılmaz."

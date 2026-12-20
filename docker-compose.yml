@@ -1,0 +1,161 @@
+# Ocean Delivery — production stack (Dokploy compatible).
+# Only ocean-web is reachable from outside, through the reverse proxy (Dokploy/Traefik).
+# PostgreSQL, Redis and MinIO publish NO ports and live on an internal network.
+# Configure secrets in Dokploy's environment UI (see .env.example) — never commit them.
+
+name: ocean-delivery
+
+x-common-env: &common-env
+  NODE_ENV: production
+  APP_URL: ${APP_URL:?APP_URL is required}
+  NEXTAUTH_URL: ${APP_URL}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-ocean}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-ocean_delivery}
+  REDIS_URL: redis://redis:6379
+  AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required}
+  CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-}
+  CREDENTIAL_ENCRYPTION_KEY_FILE: ${CREDENTIAL_ENCRYPTION_KEY_FILE:-}
+  CREDENTIAL_ENCRYPTION_KEY_VERSION: ${CREDENTIAL_ENCRYPTION_KEY_VERSION:-1}
+  CREDENTIAL_ENCRYPTION_KEYS: ${CREDENTIAL_ENCRYPTION_KEYS:-}
+  STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
+  STORAGE_ROOT: /data/storage
+  STAGING_ROOT: /data/staging
+  S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+  S3_BUCKET: ${S3_BUCKET:-ocean-delivery}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  MAX_AUDIO_UPLOAD_MB: ${MAX_AUDIO_UPLOAD_MB:-2048}
+  MAX_ARTWORK_UPLOAD_MB: ${MAX_ARTWORK_UPLOAD_MB:-50}
+  MAX_DOCUMENT_UPLOAD_MB: ${MAX_DOCUMENT_UPLOAD_MB:-100}
+  SFTP_ALLOWED_HOSTS: ${SFTP_ALLOWED_HOSTS:-sftp.zvonkodigital.ru}
+  SFTP_ALLOWED_PORTS: ${SFTP_ALLOWED_PORTS:-}
+  SFTP_DEFAULT_HOST: ${SFTP_DEFAULT_HOST:-sftp.zvonkodigital.ru}
+  SFTP_DEFAULT_USERNAME: ${SFTP_DEFAULT_USERNAME:-lost_label}
+  SFTP_DEFAULT_REMOTE_ROOT: ${SFTP_DEFAULT_REMOTE_ROOT:-/upload}
+  AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-730}
+  NEXT_TELEMETRY_DISABLED: "1"
+
+services:
+  postgres:
+    image: postgres:16.11-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ocean}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-ocean_delivery}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 2g }
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redis_data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512m }
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+      MINIO_BROWSER: "off"
+    volumes: [minio_data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1g }
+
+  # Creates the PRIVATE bucket and an application user (idempotent).
+  minio-init:
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+    depends_on:
+      minio: { condition: service_healthy }
+    networks: [internal]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET:-ocean-delivery}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+    entrypoint: ["/bin/sh", "/init/minio-init.sh"]
+    volumes: ["./docker/minio-init.sh:/init/minio-init.sh:ro"]
+    restart: "no"
+
+  # One-shot migration step. Runs `prisma migrate deploy` + idempotent reference data.
+  # Never seeds business data and never resets the database.
+  migrate:
+    build: { context: ., target: migrate }
+    environment: *common-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [internal]
+    restart: "no"
+
+  ocean-web:
+    build: { context: ., target: web }
+    restart: unless-stopped
+    environment: *common-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    volumes: [ocean_storage:/data]
+    expose: ["3000"]
+    networks: [internal, web]
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1536m }
+
+  ocean-worker:
+    build: { context: ., target: worker }
+    restart: unless-stopped
+    environment: *common-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    volumes: [ocean_storage:/data]
+    # "egress" allows outbound SFTP to the allowlisted partner host only (enforced in code).
+    networks: [internal, egress]
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 2g }
+
+networks:
+  internal:
+    internal: true
+  egress: {}
+  web:
+    # In Dokploy, attach ocean-web to the proxy network (dokploy-network) and set the domain in the UI.
+    name: ${WEB_NETWORK:-ocean-web}
+
+volumes:
+  postgres_data:
+  redis_data:
+  ocean_storage:
+  minio_data:

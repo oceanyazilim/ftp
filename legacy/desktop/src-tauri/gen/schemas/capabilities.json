@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Ana pencere için en düşük yetki: yalnızca çekirdek olaylar. Dosya, dialog, ağ ve credential erişimi frontend'e AÇILMAZ; yalnızca uygulamanın kendi Rust komutları üzerinden yürür.","local":true,"windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten","core:window:allow-set-title"]}}

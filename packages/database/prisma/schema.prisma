@@ -1,0 +1,1702 @@
+// Ocean Delivery — PostgreSQL schema.
+// Conventions:
+//  - UUID primary keys, createdAt/updatedAt everywhere, deletedAt for soft-deletable entities.
+//  - Every tenant-owned row carries organizationId; queries are always scoped server-side.
+//  - UPC / ISRC / catalog numbers are strings (leading zeros preserved).
+//  - Money is NUMERIC(20,8) — never JavaScript floats.
+//  - Day-only fields use @db.Date; timestamps are timestamptz (UTC).
+//  - `version` columns implement optimistic concurrency.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+  binaryTargets   = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm, citext]
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ArtistStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum LabelStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ArtistType {
+  PERSON
+  GROUP
+  ORCHESTRA
+  CHOIR
+  OTHER
+}
+
+enum PlatformKind {
+  SPOTIFY
+  APPLE_MUSIC
+  YOUTUBE
+  DEEZER
+  TIKTOK
+  META
+  SOUNDCLOUD
+  YANDEX_MUSIC
+  VK_MUSIC
+  OTHER
+}
+
+enum ReleaseType {
+  SINGLE
+  EP
+  ALBUM
+}
+
+enum ReleaseStatus {
+  DRAFT
+  VALIDATING
+  VALIDATION_FAILED
+  READY
+  ACTION_REQUIRED
+  ARCHIVED
+}
+
+enum DeliveryStatus {
+  NOT_PREPARED
+  PREPARING
+  PREPARED
+  QUEUED
+  UPLOADING
+  INTERRUPTED
+  FAILED
+  UPLOADED
+  CANCELLED
+}
+
+enum AckStatus {
+  NOT_APPLICABLE
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ExplicitContent {
+  NOT_EXPLICIT
+  EXPLICIT
+  CLEAN
+}
+
+/// Disclosure of generative AI use (DDEX ContainsAI). UNSPECIFIED = never declared; nothing is sent.
+enum AiUsage {
+  UNSPECIFIED
+  NONE
+  PARTLY
+  ALL
+}
+
+enum ReleaseArtistRole {
+  PRIMARY
+  FEATURING
+}
+
+enum TrackArtistRole {
+  PRIMARY
+  FEATURING
+  REMIXER
+}
+
+enum ContributorRole {
+  COMPOSER
+  LYRICIST
+  PRODUCER
+  ARRANGER
+  PERFORMER
+  VOCALIST
+  PUBLISHER
+  MIXING_ENGINEER
+  MASTERING_ENGINEER
+}
+
+enum AssetKind {
+  ARTWORK_ORIGINAL
+  ARTWORK_DERIVED
+  AUDIO_ORIGINAL
+  AUDIO_DERIVED
+  DOCUMENT
+}
+
+enum AssetStatus {
+  UPLOADED
+  INSPECTING
+  VALID
+  INVALID
+}
+
+enum UploadStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum RestrictionKind {
+  STORE_EXCLUDE
+  STORE_INCLUDE_ONLY
+  OTHER
+}
+
+enum PartnerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ConnectionEnvironment {
+  PRODUCTION
+  TEST
+}
+
+enum SftpAuthMethod {
+  KEY
+  PASSWORD
+  KEY_PASSWORD
+}
+
+enum RuleStatus {
+  UNCONFIRMED
+  TEST_ONLY
+  PARTNER_CONFIRMED
+  NOT_APPLICABLE
+}
+
+enum RuleSource {
+  MANUAL
+  PARTNER_MESSAGE
+  USER_CONFIRMATION
+  LEGACY_IMPORT
+  SYSTEM_DEFAULT
+}
+
+enum DeliveryMode {
+  PRODUCTION
+  TEST
+}
+
+enum DeliveryItemKind {
+  AUDIO
+  ARTWORK
+  EXCEL
+  MARKER
+  METADATA
+  TEXT
+}
+
+enum DeliveryItemStatus {
+  PENDING
+  PARTIAL
+  DONE
+  SKIPPED
+}
+
+enum RemoteVerification {
+  NONE
+  SIZE
+}
+
+enum ImportKind {
+  BULK_RELEASE
+  ANALYTICS
+  FINANCE
+  RIGHTS
+  LEGACY_MIGRATION
+}
+
+enum ImportStatus {
+  UPLOADED
+  PARSING
+  PREVIEW
+  IMPORTING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ImportRowStatus {
+  VALID
+  INVALID
+  IMPORTED
+  SKIPPED
+  FAILED
+}
+
+enum ReportKind {
+  IMPORTED
+  GENERATED
+}
+
+enum ReportStatus {
+  PROCESSING
+  READY
+  FAILED
+  ARCHIVED
+}
+
+enum StatementStatus {
+  DRAFT
+  FINALIZED
+}
+
+enum SplitLevel {
+  LABEL
+  RELEASE
+  TRACK
+  CONTRACT
+}
+
+enum SplitStatus {
+  DRAFT
+  APPROVED
+  SUPERSEDED
+}
+
+enum RecipientType {
+  LABEL
+  ARTIST
+  CONTRIBUTOR
+  OTHER
+}
+
+enum RightsPlatform {
+  SPOTIFY
+  YOUTUBE
+  APPLE_MUSIC
+  DEEZER
+  TIKTOK
+  META
+  OTHER
+}
+
+enum RightsCategory {
+  SOUND_RECORDING_CLAIM
+  COMPOSITION_CLAIM
+  AUDIO_FINGERPRINT_MATCH
+  ARTWORK_COPYRIGHT
+  UNAUTHORIZED_DISTRIBUTION
+  OWNERSHIP_CONFLICT
+  CONTENT_ID_CONFLICT
+  TAKEDOWN_REQUEST
+  OTHER
+}
+
+enum RightsStatus {
+  OPEN
+  IN_REVIEW
+  RESPONDED
+  ESCALATED
+  RESOLVED
+  DISMISSED
+}
+
+enum RightsAction {
+  REVIEW
+  DISPUTE
+  RELEASE_CLAIM
+  ACCEPT_CLAIM
+  PROVIDE_EVIDENCE
+  NONE
+}
+
+enum RightsEventType {
+  NOTE
+  CORRESPONDENCE_IN
+  CORRESPONDENCE_OUT
+  STATUS_CHANGE
+  ASSIGNMENT
+  DOCUMENT
+}
+
+enum CampaignStatus {
+  PLANNED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum PromoAssetKind {
+  IMAGE
+  VIDEO
+  DOCUMENT
+  OTHER
+}
+
+enum DocumentCategory {
+  CONTRACT
+  LICENSE
+  LABEL_COPY
+  RIGHTS_EVIDENCE
+  INVOICE
+  OTHER
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILURE
+  DENIED
+}
+
+enum CodeType {
+  UPC
+  ISRC
+}
+
+enum CodeStatus {
+  AVAILABLE
+  ALLOCATED
+  RETIRED
+}
+
+// ───────────────────────────── Identity ─────────────────────────────
+
+model User {
+  id                 String     @id @default(uuid()) @db.Uuid
+  email              String     @unique @db.Citext
+  displayName        String
+  passwordHash       String?
+  status             UserStatus @default(INVITED)
+  failedLoginCount   Int        @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  passwordChangedAt  DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
+
+  accounts      Account[]
+  sessions      Session[]
+  memberships   OrganizationMember[]
+  roles         UserRole[]
+  preference    UserPreference?
+  notifications Notification[]
+  invitations   Invitation[]         @relation("InvitedBy")
+
+  @@map("users")
+}
+
+/// Auth.js-compatible account table (external providers; credentials users have none).
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+/// Server-side session registry. The JWT cookie only carries the session id;
+/// every request checks the row, so sessions can be revoked immediately.
+model Session {
+  id           String    @id @default(uuid()) @db.Uuid
+  sessionToken String    @unique
+  userId       String    @db.Uuid
+  expires      DateTime
+  createdAt    DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  revokedAt    DateTime?
+  revokedReason String?
+  ipHash       String?
+  userAgent    String?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Invitation {
+  id             String    @id @default(uuid()) @db.Uuid
+  email          String    @db.Citext
+  organizationId String    @db.Uuid
+  roleId         String    @db.Uuid
+  labelId        String?   @db.Uuid
+  tokenHash      String    @unique
+  invitedById    String    @db.Uuid
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role         Role         @relation(fields: [roleId], references: [id])
+  invitedBy    User         @relation("InvitedBy", fields: [invitedById], references: [id])
+
+  @@index([organizationId])
+  @@map("invitations")
+}
+
+model LoginAttempt {
+  id        BigInt   @id @default(autoincrement())
+  emailHash String
+  ipHash    String?
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([emailHash, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("login_attempts")
+}
+
+model Organization {
+  id            String             @id @default(uuid()) @db.Uuid
+  name          String
+  slug          String             @unique
+  accountNumber String             @unique
+  status        OrganizationStatus @default(ACTIVE)
+  storageQuotaBytes BigInt?
+  /// Stores this account distributes to, set by an administrator. Empty = all eligible stores.
+  storeScope    String[]           @default([])
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  deletedAt     DateTime?
+
+  members      OrganizationMember[]
+  labels       Label[]
+  artists      Artist[]
+  contributors Contributor[]
+  releases     Release[]
+  invitations  Invitation[]
+  userRoles    UserRole[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  name        String
+  description String
+  isSystem    Boolean  @default(true)
+  isGlobal    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions RolePermission[]
+  userRoles   UserRole[]
+  invitations Invitation[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique
+  description String
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// A role grant. organizationId null = global (Super Administrator).
+/// labelId / artistId narrow the grant to specific labels / artists.
+model UserRole {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  roleId         String   @db.Uuid
+  organizationId String?  @db.Uuid
+  labelId        String?  @db.Uuid
+  artistId       String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  createdById    String?  @db.Uuid
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         Role          @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  label        Label?        @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  artist       Artist?       @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, organizationId, labelId, artistId])
+  @@index([organizationId])
+  @@map("user_roles")
+}
+
+model UserPreference {
+  userId                String   @id @db.Uuid
+  locale                String   @default("en")
+  timezone              String   @default("UTC")
+  tableDensity          String   @default("standard")
+  sidebarCollapsed      Boolean  @default(false)
+  activeOrganizationId  String?  @db.Uuid
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+// ───────────────────────────── Catalog ─────────────────────────────
+
+model Label {
+  id                        String      @id @default(uuid()) @db.Uuid
+  organizationId            String      @db.Uuid
+  name                      String
+  displayName               String?
+  /// Internal identifier chosen by the workspace (unique per workspace when set).
+  code                      String?
+  logoKey                   String?
+  defaultCopyrightLine      String?
+  defaultPhonographicLine   String?
+  defaultGenre              String?
+  defaultTerritories        String[]    @default([])
+  defaultPartnerId          String?     @db.Uuid
+  contactName               String?
+  contactEmail              String?
+  contactPhone              String?
+  status                    LabelStatus @default(ACTIVE)
+  notes                     String?
+  version                   Int         @default(1)
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
+  deletedAt                 DateTime?
+
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  defaultPartner DistributionPartner? @relation(fields: [defaultPartnerId], references: [id])
+  releases       Release[]
+  userRoles      UserRole[]
+  splits         RoyaltySplit[]
+  primaryArtists Artist[]       @relation("ArtistPrimaryLabel")
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+  @@map("labels")
+}
+
+model Artist {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  displayName    String
+  legalName      String?
+  artistType     ArtistType @default(PERSON)
+  country        String?    @db.Char(2)
+  imageKey       String?
+  notes          String?
+  /// Optional primary label; associated labels are also derived from releases.
+  primaryLabelId String?      @db.Uuid
+  status         ArtistStatus @default(ACTIVE)
+  version        Int        @default(1)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  deletedAt      DateTime?
+
+  organization   Organization            @relation(fields: [organizationId], references: [id])
+  primaryLabel   Label?                  @relation("ArtistPrimaryLabel", fields: [primaryLabelId], references: [id], onDelete: SetNull)
+  profiles       ArtistPlatformProfile[]
+  releaseArtists ReleaseArtist[]
+  trackArtists   TrackArtist[]
+  userRoles      UserRole[]
+
+  // Artist names are NOT unique: two different artists may share a name.
+  @@index([organizationId, displayName])
+  @@map("artists")
+}
+
+model ArtistPlatformProfile {
+  id         String       @id @default(uuid()) @db.Uuid
+  artistId   String       @db.Uuid
+  platform   PlatformKind
+  identifier String
+  url        String?
+  label      String?
+  createdAt  DateTime     @default(now())
+
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@unique([artistId, platform, identifier])
+  @@index([platform, identifier])
+  @@map("artist_platform_profiles")
+}
+
+model Contributor {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  legalName      String?
+  ipi            String?
+  isni           String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  credits      TrackContributor[]
+
+  @@index([organizationId, name])
+  @@map("contributors")
+}
+
+model Genre {
+  name      String  @id
+  parent    String?
+  sortOrder Int     @default(0)
+  source    String  @default("zvonko-digital")
+
+  @@map("genres")
+}
+
+model Language {
+  code String @id
+  name String
+
+  @@map("languages")
+}
+
+model Territory {
+  code String @id @db.VarChar(2)
+  name String
+
+  @@map("territories")
+}
+
+model Release {
+  id                  String          @id @default(uuid()) @db.Uuid
+  organizationId      String          @db.Uuid
+  labelId             String?         @db.Uuid
+  partnerId           String?         @db.Uuid
+  releaseType         ReleaseType     @default(SINGLE)
+  title               String          @default("")
+  titleVersion        String          @default("")
+  titleLanguage       String          @default("")
+  upc                 String?
+  catalogNumber       String          @default("")
+  copyrightYear       Int?
+  copyrightLine       String          @default("")
+  phonographicYear    Int?
+  phonographicLine    String          @default("")
+  productionYear      Int?
+  primaryGenre        String          @default("")
+  secondaryGenre      String          @default("")
+  releaseLanguage     String          @default("")
+  explicit            ExplicitContent @default(NOT_EXPLICIT)
+  containsAi          AiUsage         @default(UNSPECIFIED)
+  artworkContainsAi   AiUsage         @default(UNSPECIFIED)
+  originalReleaseDate DateTime?       @db.Date
+  digitalReleaseDate  DateTime?       @db.Date
+  releaseTime         String          @default("")
+  releaseTimezone     String          @default("")
+  preOrderDate        DateTime?       @db.Date
+  previouslyReleased  Boolean         @default(false)
+  notes               String          @default("")
+
+  status              ReleaseStatus   @default(DRAFT)
+  deliveryStatus      DeliveryStatus  @default(NOT_PREPARED)
+  ackStatus           AckStatus       @default(NOT_APPLICABLE)
+  lastDeliveryId      String?         @db.Uuid
+  hasBeenDelivered    Boolean         @default(false)
+  validationErrors    Int?
+  validationWarnings  Int?
+  lastValidatedAt     DateTime?
+  missingArtwork      Boolean         @default(true)
+  missingAudio        Boolean         @default(true)
+  missingMetadata     Boolean         @default(true)
+  /// Denormalized search text (title, artists, label, codes) — trigram indexed.
+  searchText          String          @default("")
+
+  version             Int             @default(1)
+  createdById         String?         @db.Uuid
+  updatedById         String?         @db.Uuid
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  archivedAt          DateTime?
+  deletedAt           DateTime?
+
+  organization  Organization         @relation(fields: [organizationId], references: [id])
+  label         Label?               @relation(fields: [labelId], references: [id])
+  partner       DistributionPartner? @relation(fields: [partnerId], references: [id])
+  artists       ReleaseArtist[]
+  tracks        Track[]
+  assets        ReleaseAsset[]
+  territories   ReleaseTerritory[]
+  restrictions  ReleaseDistributionRule[]
+  validations   ValidationRun[]
+  deliveries    Delivery[]
+  campaigns     PromotionalCampaign[]
+  rightsCases   RightsCase[]
+  splits        RoyaltySplit[]
+  documents     LegalDocument[]
+
+  @@index([organizationId, status, updatedAt(sort: Desc)])
+  @@index([organizationId, deliveryStatus])
+  @@index([organizationId, labelId])
+  @@index([organizationId, digitalReleaseDate])
+  @@index([organizationId, upc])
+  @@index([organizationId, catalogNumber])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("releases")
+}
+
+model ReleaseArtist {
+  id        String            @id @default(uuid()) @db.Uuid
+  releaseId String            @db.Uuid
+  artistId  String            @db.Uuid
+  role      ReleaseArtistRole @default(PRIMARY)
+  position  Int               @default(0)
+
+  release Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  artist  Artist  @relation(fields: [artistId], references: [id])
+
+  @@unique([releaseId, artistId, role])
+  @@index([artistId])
+  @@map("release_artists")
+}
+
+model Track {
+  id               String          @id @default(uuid()) @db.Uuid
+  releaseId        String          @db.Uuid
+  organizationId   String          @db.Uuid
+  discNumber       Int             @default(1)
+  position         Int
+  title            String          @default("")
+  titleVersion     String          @default("")
+  titleLanguage    String          @default("")
+  isrc             String?
+  genre            String          @default("")
+  language         String          @default("")
+  instrumental     Boolean         @default(false)
+  explicit         ExplicitContent @default(NOT_EXPLICIT)
+  containsAi       AiUsage         @default(UNSPECIFIED)
+  /// What AI contributed when containsAi = PARTLY: LYRICS, AUDIO, PROCESSING.
+  aiRoles          String[]        @default([])
+  lyrics           String          @default("")
+  durationMs       Int?
+  sampleRate       Int?
+  bitDepth         Int?
+  channelCount     Int?
+  copyrightLine    String          @default("")
+  notes            String          @default("")
+  version          Int             @default(1)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  release      Release            @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  artists      TrackArtist[]
+  contributors TrackContributor[]
+  assets       TrackAsset[]
+  splits       RoyaltySplit[]
+
+  @@index([releaseId, discNumber, position])
+  @@index([organizationId, isrc])
+  @@map("tracks")
+}
+
+model TrackArtist {
+  id       String          @id @default(uuid()) @db.Uuid
+  trackId  String          @db.Uuid
+  artistId String          @db.Uuid
+  role     TrackArtistRole @default(PRIMARY)
+  position Int             @default(0)
+
+  track  Track  @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  artist Artist @relation(fields: [artistId], references: [id])
+
+  @@unique([trackId, artistId, role])
+  @@index([artistId])
+  @@map("track_artists")
+}
+
+/// Contributor credits. Roles and rights shares are separate records:
+/// a producer is never stored as (or copied into) a composer credit.
+model TrackContributor {
+  id            String          @id @default(uuid()) @db.Uuid
+  trackId       String          @db.Uuid
+  contributorId String          @db.Uuid
+  role          ContributorRole
+  position      Int             @default(0)
+  sharePercent  Decimal?        @db.Decimal(9, 6)
+
+  track       Track       @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  contributor Contributor @relation(fields: [contributorId], references: [id])
+
+  @@unique([trackId, contributorId, role])
+  @@index([contributorId])
+  @@map("track_contributors")
+}
+
+model ReleaseAsset {
+  id               String      @id @default(uuid()) @db.Uuid
+  releaseId        String      @db.Uuid
+  organizationId   String      @db.Uuid
+  kind             AssetKind
+  status           AssetStatus @default(UPLOADED)
+  storageKey       String      @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        BigInt
+  sha256           String?
+  format           String?
+  width            Int?
+  height           Int?
+  inspection       Json?
+  problems         String[]    @default([])
+  isCurrent        Boolean     @default(true)
+  derivedFromId    String?     @db.Uuid
+  createdById      String?     @db.Uuid
+  createdAt        DateTime    @default(now())
+
+  release     Release        @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  derivedFrom ReleaseAsset?  @relation("ArtworkDerivation", fields: [derivedFromId], references: [id])
+  derived     ReleaseAsset[] @relation("ArtworkDerivation")
+
+  @@index([releaseId, kind, isCurrent])
+  @@map("release_assets")
+}
+
+model TrackAsset {
+  id               String      @id @default(uuid()) @db.Uuid
+  trackId          String      @db.Uuid
+  organizationId   String      @db.Uuid
+  kind             AssetKind
+  status           AssetStatus @default(UPLOADED)
+  storageKey       String      @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        BigInt
+  sha256           String?
+  container        String?
+  codec            String?
+  formatTag        Int?
+  sampleRate       Int?
+  bitDepth         Int?
+  channels         Int?
+  durationMs       Int?
+  inspection       Json?
+  problems         String[]    @default([])
+  isCurrent        Boolean     @default(true)
+  createdById      String?     @db.Uuid
+  createdAt        DateTime    @default(now())
+
+  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@index([trackId, kind, isCurrent])
+  @@map("track_assets")
+}
+
+/// Resumable upload sessions (chunked). Bytes are staged under a server-generated key.
+model UploadSession {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  userId           String       @db.Uuid
+  purpose          String
+  targetId         String       @db.Uuid
+  originalFilename String
+  expectedSize     BigInt
+  receivedBytes    BigInt       @default(0)
+  stagingKey       String
+  status           UploadStatus @default(OPEN)
+  resultAssetId    String?      @db.Uuid
+  expiresAt        DateTime
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([organizationId, status])
+  @@index([expiresAt])
+  @@map("upload_sessions")
+}
+
+model ReleaseTerritory {
+  releaseId     String @db.Uuid
+  territoryCode String @db.VarChar(2)
+
+  release Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@id([releaseId, territoryCode])
+  @@index([territoryCode])
+  @@map("release_territories")
+}
+
+model ReleaseDistributionRule {
+  id        String          @id @default(uuid()) @db.Uuid
+  releaseId String          @db.Uuid
+  kind      RestrictionKind
+  value     String
+  note      String          @default("")
+  createdAt DateTime        @default(now())
+
+  release Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@unique([releaseId, kind, value])
+  @@map("release_distribution_rules")
+}
+
+/// Authorized code pools (UPC/ISRC). The system never invents official codes.
+model IdentifierCode {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  type           CodeType
+  code           String
+  status         CodeStatus @default(AVAILABLE)
+  source         String
+  allocatedTo    String?    @db.Uuid
+  allocatedAt    DateTime?
+  allocatedById  String?    @db.Uuid
+  createdAt      DateTime   @default(now())
+
+  @@unique([organizationId, type, code])
+  @@index([organizationId, type, status])
+  @@map("identifier_codes")
+}
+
+// ───────────────────────── Partners & rules ─────────────────────────
+
+model DistributionPartner {
+  id          String        @id @default(uuid()) @db.Uuid
+  key         String        @unique
+  name        String
+  adapterKey  String
+  status      PartnerStatus @default(ACTIVE)
+  description String        @default("")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  connections PartnerConnection[]
+  rules       PartnerRule[]
+  releases    Release[]
+  labels      Label[]
+  deliveries  Delivery[]
+
+  @@map("distribution_partners")
+}
+
+/// SFTP connection. Secrets are stored ONLY as AES-256-GCM envelopes and are
+/// never returned by any API (only "configured / not configured").
+model PartnerConnection {
+  id                    String                @id @default(uuid()) @db.Uuid
+  partnerId             String                @db.Uuid
+  name                  String
+  environment           ConnectionEnvironment @default(PRODUCTION)
+  host                  String
+  port                  Int?
+  username              String
+  remoteRoot            String
+  authMethod            SftpAuthMethod?
+  encPassword           String?
+  encPrivateKey         String?
+  encPassphrase         String?
+  privateKeyAlgorithm   String?
+  hostKeyAlgorithm      String?
+  hostKeyFingerprint    String?
+  hostKeyVerifiedAt     DateTime?
+  hostKeyVerifiedById   String?               @db.Uuid
+  observedKeyAlgorithm  String?
+  observedKeyFingerprint String?
+  observedAt            DateTime?
+  connectTimeoutSec     Int                   @default(30)
+  uploadTimeoutSec      Int                   @default(600)
+  maxRetries            Int                   @default(3)
+  isActive              Boolean               @default(true)
+  lastTestAt            DateTime?
+  lastTestResult        String?
+  version               Int                   @default(1)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  partner    DistributionPartner @relation(fields: [partnerId], references: [id])
+  deliveries Delivery[]
+
+  @@index([partnerId])
+  @@map("partner_connections")
+}
+
+model PartnerRule {
+  id               String   @id @default(uuid()) @db.Uuid
+  partnerId        String   @db.Uuid
+  key              String
+  currentVersionId String?  @unique @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  partner        DistributionPartner  @relation(fields: [partnerId], references: [id])
+  versions       PartnerRuleVersion[] @relation("RuleVersions")
+  currentVersion PartnerRuleVersion?  @relation("CurrentRuleVersion", fields: [currentVersionId], references: [id])
+
+  @@unique([partnerId, key])
+  @@map("partner_rules")
+}
+
+/// Immutable rule history. A change creates a new version; old versions are kept.
+model PartnerRuleVersion {
+  id            String     @id @default(uuid()) @db.Uuid
+  ruleId        String     @db.Uuid
+  version       Int
+  value         String?
+  status        RuleStatus
+  source        RuleSource
+  note          String     @default("")
+  confirmedAt   DateTime?
+  confirmedById String?    @db.Uuid
+  createdById   String?    @db.Uuid
+  createdAt     DateTime   @default(now())
+
+  rule      PartnerRule  @relation("RuleVersions", fields: [ruleId], references: [id], onDelete: Cascade)
+  currentOf PartnerRule? @relation("CurrentRuleVersion")
+
+  @@unique([ruleId, version])
+  @@map("partner_rule_versions")
+}
+
+// ───────────────────────── Validation & delivery ─────────────────────────
+
+model ValidationRun {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  releaseId       String   @db.Uuid
+  partnerKey      String?
+  releaseVersion  Int
+  ruleFingerprint String?
+  trigger         String
+  errorCount      Int
+  warningCount    Int
+  createdById     String?  @db.Uuid
+  createdAt       DateTime @default(now())
+
+  release Release           @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  issues  ValidationIssue[]
+
+  @@index([releaseId, createdAt(sort: Desc)])
+  @@map("validation_runs")
+}
+
+model ValidationIssue {
+  id            String  @id @default(uuid()) @db.Uuid
+  runId         String  @db.Uuid
+  severity      String
+  code          String
+  field         String
+  level         String
+  trackId       String? @db.Uuid
+  trackPosition Int?
+  message       String
+  source        String
+
+  run ValidationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@map("validation_issues")
+}
+
+model Delivery {
+  id                String         @id @default(uuid()) @db.Uuid
+  organizationId    String         @db.Uuid
+  releaseId         String         @db.Uuid
+  partnerId         String         @db.Uuid
+  connectionId      String?        @db.Uuid
+  mode              DeliveryMode
+  status            DeliveryStatus @default(PREPARING)
+  ackStatus         AckStatus      @default(NOT_APPLICABLE)
+  releaseVersion    Int
+  /// Immutable release snapshot this package was built from.
+  snapshot          Json
+  snapshotHash      String
+  ruleFingerprint   String
+  ruleVersions      Json
+  templateVersion   String?
+  plan              Json?
+  manifest          Json?
+  manifestSha256    String?
+  excelVerification Json?
+  totalBytes        BigInt         @default(0)
+  remoteDir         String         @default("")
+  targetSummary     String         @default("")
+  excelFilename     String         @default("")
+  isRedelivery      Boolean        @default(false)
+  stale             Boolean        @default(false)
+  staleReason       String?
+  idempotencyKey    String?        @unique
+  jobId             String?
+  workerLockId      String?
+  workerLockedAt    DateTime?
+  attemptCount      Int            @default(0)
+  errorCode         String?
+  errorSummary      String?
+  preparedAt        DateTime?
+  preparedById      String?        @db.Uuid
+  sendRequestedAt   DateTime?
+  sendRequestedById String?        @db.Uuid
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  version           Int            @default(1)
+  createdById       String?        @db.Uuid
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  release         Release                   @relation(fields: [releaseId], references: [id])
+  partner         DistributionPartner       @relation(fields: [partnerId], references: [id])
+  connection      PartnerConnection?        @relation(fields: [connectionId], references: [id])
+  items           DeliveryItem[]
+  attempts        DeliveryAttempt[]
+  events          DeliveryEvent[]
+  acknowledgements PartnerAcknowledgement[]
+
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@index([releaseId, createdAt(sort: Desc)])
+  @@index([partnerId, status])
+  @@map("deliveries")
+}
+
+model DeliveryItem {
+  id            String             @id @default(uuid()) @db.Uuid
+  deliveryId    String             @db.Uuid
+  seq           Int
+  kind          DeliveryItemKind
+  trackId       String?            @db.Uuid
+  sourceName    String
+  deliveryName  String
+  storageKey    String
+  remotePath    String
+  upload        Boolean
+  sizeBytes     BigInt
+  sha256        String
+  bytesSent     BigInt             @default(0)
+  status        DeliveryItemStatus @default(PENDING)
+  verification  RemoteVerification @default(NONE)
+  completedAt   DateTime?
+
+  delivery    Delivery             @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  checkpoints DeliveryCheckpoint[]
+
+  @@unique([deliveryId, seq])
+  @@map("delivery_items")
+}
+
+model DeliveryAttempt {
+  id                 String    @id @default(uuid()) @db.Uuid
+  deliveryId         String    @db.Uuid
+  attemptNo          Int
+  workerId           String
+  startedAt          DateTime  @default(now())
+  finishedAt         DateTime?
+  result             String?
+  errorCode          String?
+  errorMessage       String?
+  hostKeyFingerprint String?
+  bytesTransferred   BigInt    @default(0)
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@unique([deliveryId, attemptNo])
+  @@map("delivery_attempts")
+}
+
+/// Confirmed 8 MiB upload boundaries — the only trusted resume points.
+model DeliveryCheckpoint {
+  id             BigInt   @id @default(autoincrement())
+  deliveryItemId String   @db.Uuid
+  attemptNo      Int
+  offset         BigInt
+  createdAt      DateTime @default(now())
+
+  item DeliveryItem @relation(fields: [deliveryItemId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryItemId, offset])
+  @@map("delivery_checkpoints")
+}
+
+model DeliveryEvent {
+  id         BigInt   @id @default(autoincrement())
+  deliveryId String   @db.Uuid
+  level      String
+  message    String
+  createdAt  DateTime @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId, id])
+  @@map("delivery_events")
+}
+
+model PartnerAcknowledgement {
+  id            String    @id @default(uuid()) @db.Uuid
+  deliveryId    String    @db.Uuid
+  status        AckStatus
+  method        String    @default("manual")
+  reference     String    @default("")
+  note          String    @default("")
+  receivedAt    DateTime?
+  recordedById  String    @db.Uuid
+  recordedAt    DateTime  @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId])
+  @@map("partner_acknowledgements")
+}
+
+// ───────────────────────── Imports ─────────────────────────
+
+model ImportJob {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  kind             ImportKind
+  status           ImportStatus @default(UPLOADED)
+  sourceFilename   String
+  storageKey       String
+  sha256           String
+  headers          String[]     @default([])
+  columnMapping    Json?
+  options          Json?
+  rowCount         Int          @default(0)
+  validCount       Int          @default(0)
+  successCount     Int          @default(0)
+  failedCount      Int          @default(0)
+  skippedCount     Int          @default(0)
+  error            String?
+  createdById      String       @db.Uuid
+  createdAt        DateTime     @default(now())
+  finishedAt       DateTime?
+
+  rows ImportJobRow[]
+
+  @@index([organizationId, kind, createdAt(sort: Desc)])
+  @@map("import_jobs")
+}
+
+model ImportJobRow {
+  id              BigInt          @id @default(autoincrement())
+  jobId           String          @db.Uuid
+  rowNumber       Int
+  status          ImportRowStatus
+  data            Json
+  issues          Json            @default("[]")
+  createdEntityId String?         @db.Uuid
+
+  job ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, rowNumber])
+  @@map("import_job_rows")
+}
+
+model AnalyticsImport {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  importJobId    String?  @db.Uuid
+  source         String
+  periodStart    DateTime @db.Date
+  periodEnd      DateTime @db.Date
+  scope          String   @default("")
+  fileSha256     String
+  rowCount       Int      @default(0)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  records AnalyticsDailyRecord[]
+
+  @@unique([organizationId, fileSha256])
+  @@map("analytics_imports")
+}
+
+/// One row per (organization, source, date, store, territory, isrc, upc).
+/// Re-imports UPSERT (replace) rather than add, so streams are never double counted.
+model AnalyticsDailyRecord {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String   @db.Uuid
+  importId       String   @db.Uuid
+  source         String
+  date           DateTime @db.Date
+  store          String
+  territory      String   @db.VarChar(2)
+  isrc           String   @default("")
+  upc            String   @default("")
+  releaseId      String?  @db.Uuid
+  trackId        String?  @db.Uuid
+  labelId        String?  @db.Uuid
+  artistName     String   @default("")
+  releaseTitle   String   @default("")
+  trackTitle     String   @default("")
+  streams        BigInt
+  updatedAt      DateTime @updatedAt
+
+  import AnalyticsImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, source, date, store, territory, isrc, upc])
+  @@index([organizationId, date])
+  @@index([organizationId, releaseId, date])
+  @@map("analytics_daily_records")
+}
+
+// ───────────────────────── Finance ─────────────────────────
+
+model FinancialReport {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @db.Uuid
+  kind            ReportKind
+  reportType      String
+  periodStart     DateTime     @db.Date
+  periodEnd       DateTime     @db.Date
+  statementPeriod String?
+  currency        String?      @db.Char(3)
+  totalNet        Decimal?     @db.Decimal(20, 8)
+  source          String
+  originalKey     String?
+  generatedKey    String?
+  fileSha256      String?
+  params          Json?
+  status          ReportStatus @default(PROCESSING)
+  rowCount        Int          @default(0)
+  error           String?
+  createdById     String       @db.Uuid
+  createdAt       DateTime     @default(now())
+  archivedAt      DateTime?
+
+  rows FinancialReportRow[]
+
+  @@unique([organizationId, fileSha256])
+  @@index([organizationId, periodStart])
+  @@map("financial_reports")
+}
+
+model FinancialReportRow {
+  id              BigInt   @id @default(autoincrement())
+  reportId        String   @db.Uuid
+  organizationId  String   @db.Uuid
+  reportingPeriod DateTime @db.Date
+  statementPeriod String   @default("")
+  store           String   @default("")
+  territory       String   @default("")
+  labelName       String   @default("")
+  labelId         String?  @db.Uuid
+  artistName      String   @default("")
+  releaseTitle    String   @default("")
+  trackTitle      String   @default("")
+  upc             String   @default("")
+  isrc            String   @default("")
+  releaseId       String?  @db.Uuid
+  trackId         String?  @db.Uuid
+  units           BigInt   @default(0)
+  revenueType     String   @default("")
+  grossRoyalty    Decimal  @db.Decimal(20, 8)
+  deductions      Decimal  @default(0) @db.Decimal(20, 8)
+  netRoyalty      Decimal  @db.Decimal(20, 8)
+  currency        String   @db.Char(3)
+  sourceReport    String   @default("")
+  importDate      DateTime @default(now())
+
+  report FinancialReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, reportingPeriod])
+  @@index([organizationId, isrc])
+  @@index([organizationId, upc])
+  @@map("financial_report_rows")
+}
+
+model RoyaltyStatement {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  recipientType  RecipientType
+  recipientName  String
+  artistId       String?         @db.Uuid
+  periodStart    DateTime        @db.Date
+  periodEnd      DateTime        @db.Date
+  currency       String          @db.Char(3)
+  grossAmount    Decimal         @db.Decimal(20, 8)
+  netAmount      Decimal         @db.Decimal(20, 8)
+  status         StatementStatus @default(DRAFT)
+  /// Frozen split + line snapshot; finalized statements never change with later split edits.
+  detail         Json
+  finalizedAt    DateTime?
+  finalizedById  String?         @db.Uuid
+  createdById    String          @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([organizationId, periodStart])
+  @@map("royalty_statements")
+}
+
+model RoyaltySplit {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @db.Uuid
+  level              SplitLevel
+  labelId            String?      @db.Uuid
+  releaseId          String?      @db.Uuid
+  trackId            String?      @db.Uuid
+  contractReference  String       @default("")
+  revenueScope       String       @default("ALL")
+  effectiveFrom      DateTime     @db.Date
+  effectiveTo        DateTime?    @db.Date
+  status             SplitStatus  @default(DRAFT)
+  revision           Int          @default(1)
+  previousRevisionId String?      @db.Uuid
+  approvedById       String?      @db.Uuid
+  approvedAt         DateTime?
+  note               String       @default("")
+  createdById        String       @db.Uuid
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  label   Label?               @relation(fields: [labelId], references: [id])
+  release Release?             @relation(fields: [releaseId], references: [id])
+  track   Track?               @relation(fields: [trackId], references: [id])
+  members RoyaltySplitMember[]
+
+  @@index([organizationId, level, status])
+  @@map("royalty_splits")
+}
+
+model RoyaltySplitMember {
+  id            String        @id @default(uuid()) @db.Uuid
+  splitId       String        @db.Uuid
+  recipientType RecipientType
+  recipientName String
+  artistId      String?       @db.Uuid
+  contributorId String?       @db.Uuid
+  percentage    Decimal       @db.Decimal(9, 6)
+
+  split RoyaltySplit @relation(fields: [splitId], references: [id], onDelete: Cascade)
+
+  @@index([splitId])
+  @@map("royalty_split_members")
+}
+
+// ───────────────────────── Legal ─────────────────────────
+
+model RightsCase {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @db.Uuid
+  caseNumber       String
+  externalClaimId  String         @default("")
+  claimant         String         @default("")
+  platform         RightsPlatform
+  category         RightsCategory
+  action           RightsAction   @default(REVIEW)
+  labelId          String?        @db.Uuid
+  artistId         String?        @db.Uuid
+  releaseId        String?        @db.Uuid
+  upc              String         @default("")
+  isrc             String         @default("")
+  territories      String[]       @default([])
+  receivedDate     DateTime       @db.Date
+  responseDeadline DateTime?      @db.Date
+  status           RightsStatus   @default(OPEN)
+  assignedToId     String?        @db.Uuid
+  notes            String         @default("")
+  resolution       String         @default("")
+  resolvedAt       DateTime?
+  version          Int            @default(1)
+  createdById      String         @db.Uuid
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  release   Release?             @relation(fields: [releaseId], references: [id])
+  events    RightsCaseEvent[]
+  documents RightsCaseDocument[]
+
+  @@unique([organizationId, caseNumber])
+  @@index([organizationId, status, responseDeadline])
+  @@map("rights_cases")
+}
+
+model RightsCaseEvent {
+  id          String          @id @default(uuid()) @db.Uuid
+  caseId      String          @db.Uuid
+  type        RightsEventType
+  body        String
+  createdById String          @db.Uuid
+  createdAt   DateTime        @default(now())
+
+  case RightsCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, createdAt])
+  @@map("rights_case_events")
+}
+
+model RightsCaseDocument {
+  id               String   @id @default(uuid()) @db.Uuid
+  caseId           String   @db.Uuid
+  storageKey       String   @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        BigInt
+  sha256           String
+  uploadedById     String   @db.Uuid
+  createdAt        DateTime @default(now())
+
+  case RightsCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("rights_case_documents")
+}
+
+model LegalDocument {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @db.Uuid
+  category         DocumentCategory
+  title            String
+  labelId          String?          @db.Uuid
+  artistId         String?          @db.Uuid
+  releaseId        String?          @db.Uuid
+  effectiveDate    DateTime?        @db.Date
+  expiryDate       DateTime?        @db.Date
+  storageKey       String           @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        BigInt
+  sha256           String
+  notes            String           @default("")
+  uploadedById     String           @db.Uuid
+  createdAt        DateTime         @default(now())
+  deletedAt        DateTime?
+
+  release Release? @relation(fields: [releaseId], references: [id])
+
+  @@index([organizationId, category])
+  @@map("legal_documents")
+}
+
+// ───────────────────────── Promotion ─────────────────────────
+
+model PromotionalCampaign {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  releaseId      String?        @db.Uuid
+  title          String
+  platform       String
+  startDate      DateTime?      @db.Date
+  endDate        DateTime?      @db.Date
+  budget         Decimal?       @db.Decimal(20, 2)
+  currency       String?        @db.Char(3)
+  creativeNotes  String         @default("")
+  externalLinks  String[]       @default([])
+  status         CampaignStatus @default(PLANNED)
+  createdById    String         @db.Uuid
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  release Release?              @relation(fields: [releaseId], references: [id])
+  assets  PromotionalAsset[]
+
+  @@index([organizationId, status])
+  @@map("promotional_campaigns")
+}
+
+model PromotionalAsset {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @db.Uuid
+  campaignId       String?        @db.Uuid
+  releaseId        String?        @db.Uuid
+  kind             PromoAssetKind
+  title            String
+  storageKey       String         @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        BigInt
+  sha256           String
+  uploadedById     String         @db.Uuid
+  createdAt        DateTime       @default(now())
+
+  campaign PromotionalCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("promotional_assets")
+}
+
+// ───────────────────────── System ─────────────────────────
+
+model Notification {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  organizationId String?   @db.Uuid
+  type           String
+  title          String
+  body           String    @default("")
+  link           String?
+  dedupeKey      String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+/// Append-only. A database trigger rejects UPDATE, and DELETE outside the
+/// retention routine (see migration `audit_immutable`).
+model AuditLog {
+  eventId         String      @id @default(uuid()) @db.Uuid
+  organizationId  String?     @db.Uuid
+  actorId         String?     @db.Uuid
+  action          String
+  resourceType    String
+  resourceId      String?
+  timestamp       DateTime    @default(now())
+  sanitizedBefore Json?
+  sanitizedAfter  Json?
+  requestId       String?
+  result          AuditResult @default(SUCCESS)
+  ipHash          String?
+
+  @@index([organizationId, timestamp(sort: Desc)])
+  @@index([resourceType, resourceId])
+  @@index([actorId, timestamp(sort: Desc)])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedById String? @db.Uuid
+
+  @@map("system_settings")
+}

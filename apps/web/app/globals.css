@@ -1,0 +1,125 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/*
+ * Ocean Backstage design system — black navigation, light grey page, white rounded cards,
+ * one red accent for primary actions, muted status colours.
+ * Buttons and fields 8px radius, cards 16px, fields 40px high, content width 1344px.
+ */
+@theme {
+  --color-bg: #f4f4f5;
+  --color-surface: #ffffff;
+  --color-nav: #000000;
+  --color-nav-2: #26262b;
+  --color-nav-ink: #ffffff;
+  --color-nav-ink-2: #b4b5bd;
+  --color-sidebar: #ffffff;
+  --color-header: #ffffff;
+  --color-subtle: #f3f4f6;
+  --color-field: #ffffff;
+  --color-field-locked: #f3f4f6;
+  --color-field-required: #fbf7ff;
+  --color-ink: #1b1d29;
+  --color-ink-2: #5b616c;
+  --color-ink-3: #8c919b;
+  --color-line: #d8d9de;
+  --color-line-soft: #eef0f2;
+  --color-primary: #ea1d47;
+  --color-primary-hover: #cf1239;
+  --color-primary-soft: #f1f1f3;
+  --color-success: #2f7a52;
+  --color-success-bg: #ecf6f0;
+  --color-warning: #8a6d1e;
+  --color-warning-bg: #fbf6e6;
+  --color-error: #b23b3b;
+  --color-error-bg: #fbeeee;
+  --color-info-bg: #f2f3f5;
+  --color-chart-1: #1c1e22;
+  --color-chart-2: #8c919b;
+
+  --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+
+* { scrollbar-width: thin; scrollbar-color: #c9ccd2 transparent; }
+::selection { background: #dfe1e6; }
+/* In the base layer, so that colour utilities on links win. */
+@layer base { a { color: inherit; text-decoration: none; } }
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+
+@layer components {
+  .h-page { @apply text-[32px] font-bold leading-[1.25] tracking-[-0.02em] text-ink; }
+  .h-section { @apply text-[16px] font-bold text-ink; }
+  .card { @apply rounded-xl bg-surface p-6; }
+  .text-muted { @apply text-ink-2; }
+  .text-faint { @apply text-ink-3; }
+  .mono { font-family: var(--font-mono); font-size: 12.5px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .link { @apply text-ink underline decoration-line underline-offset-2 hover:decoration-ink; }
+
+  .btn {
+    @apply inline-flex h-[40px] items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-4 text-[14px] font-semibold text-ink
+      whitespace-nowrap select-none transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply border-primary bg-primary text-white hover:border-primary-hover hover:bg-primary-hover; }
+  .btn-danger { @apply border-error/40 text-error hover:bg-error-bg; }
+  .btn-ghost { @apply border-transparent bg-transparent hover:bg-black/[0.05]; }
+  .btn-sm { @apply h-[30px] px-2.5 text-[12.5px]; }
+  .btn-lg { @apply h-[48px] px-5 text-[14px]; }
+  .btn-icon { @apply h-[34px] w-[34px] px-0; }
+  .act { @apply inline-flex items-center gap-1.5 text-[13px] font-medium text-ink hover:underline disabled:opacity-50; }
+
+  .input {
+    @apply h-[40px] w-full rounded-md border border-line bg-surface px-3 text-[14px] text-ink outline-none transition-shadow
+      placeholder:text-ink-3 focus:border-ink focus:ring-1 focus:ring-ink disabled:bg-subtle disabled:text-ink-3;
+  }
+  textarea.input { @apply h-auto min-h-[80px] py-2; }
+  select.input { @apply pr-8; }
+  .input-error { @apply border-error focus:border-error focus:ring-error/15; }
+  .label { @apply mb-1.5 block text-[12.5px] font-medium text-ink-2; }
+  .hint { @apply mt-1.5 text-[12px] text-ink-3; }
+  .field-error { @apply mt-1.5 text-[12px] text-error; }
+
+  /* Field wrapper (label above the control). */
+  .fld { @apply relative; }
+  .fld.fld-req .input, .fld.fld-req .picker { @apply border-error/60; }
+  .fld.fld-locked .input { @apply bg-subtle; }
+
+  .panel { @apply rounded-xl bg-surface; }
+  .panel-h { @apply flex items-center justify-between border-b border-line-soft px-6 py-4 text-[16px] font-bold; }
+
+  .tbl { @apply w-full border-collapse text-[13.5px]; }
+  .tbl thead th {
+    @apply sticky top-0 z-[1] border-b border-line bg-surface px-4 py-3 text-left text-[13px] font-semibold text-ink whitespace-nowrap;
+  }
+  .tbl tbody td { @apply border-b border-line-soft px-4 align-middle; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
+  .tbl tbody tr:hover td { @apply bg-subtle/60; }
+  .density-standard .tbl tbody td { height: 56px; }
+  .density-compact .tbl tbody td { height: 48px; }
+
+  .pill { @apply inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[12px] font-medium whitespace-nowrap; }
+  .kv dt { @apply text-[12.5px] text-ink-3; }
+  .kv dd { @apply text-[13.5px] text-ink; }
+}
+
+/* Mobile navigation (below lg). */
+.nav-open .nav-drawer { transform: none; }
+.nav-open .nav-backdrop { display: block; }

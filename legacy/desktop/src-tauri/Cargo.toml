@@ -1,0 +1,50 @@
+[package]
+name = "ocean-delivery"
+version = "0.1.0"
+description = "Ocean Delivery - yerel Excel + SFTP teslimat aracı"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "ocean_delivery_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time"] }
+tokio-util = "0.7"
+rusqlite = { version = "0.37", features = ["bundled"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+thiserror = "2"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+rust_xlsxwriter = "0.90"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa"] }
+russh-sftp = "2"
+keyring = { version = "3", features = ["windows-native"] }
+toml = "0.8"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+regex = "1"
+once_cell = "1"
+
+[dev-dependencies]
+calamine = "0.30"
+tempfile = "3"
+rand = "0.10"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+panic = "abort"
