@@ -4,6 +4,13 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.resolve(__dirname, "../.."),
+  // Node 22+ selects module-sync exports that Next 15 can omit from standalone.
+  outputFileTracingIncludes: {
+    "/*": [
+      "../../node_modules/async-function/require.mjs",
+      "../../node_modules/generator-function/require.mjs",
+    ],
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: [

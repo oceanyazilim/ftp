@@ -36,7 +36,8 @@ export function middleware(req: NextRequest) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: { code: "unauthorized", message: "Authentication required." } }, { status: 401 });
     }
-    const url = req.nextUrl.clone();
+    // Standalone can see the internal container origin behind the reverse proxy.
+    const url = process.env.APP_URL ? new URL(process.env.APP_URL) : req.nextUrl.clone();
     url.pathname = "/login";
     url.search = path !== "/" ? `?next=${encodeURIComponent(path)}` : "";
     return NextResponse.redirect(url);
