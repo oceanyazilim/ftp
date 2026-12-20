@@ -1,6 +1,6 @@
 # Ocean Delivery — production stack (Dokploy compatible).
 # Only ocean-web is reachable from outside, through the reverse proxy (Dokploy/Traefik).
-# PostgreSQL, Redis and MinIO publish NO ports and live on an internal network.
+# PostgreSQL and Redis publish NO ports and live on an internal network.
 # Configure secrets in Dokploy's environment UI (see .env.example) — never commit them.
 
 name: ocean-delivery
@@ -16,10 +16,10 @@ x-common-env: &common-env
   CREDENTIAL_ENCRYPTION_KEY_FILE: ${CREDENTIAL_ENCRYPTION_KEY_FILE:-}
   CREDENTIAL_ENCRYPTION_KEY_VERSION: ${CREDENTIAL_ENCRYPTION_KEY_VERSION:-1}
   CREDENTIAL_ENCRYPTION_KEYS: ${CREDENTIAL_ENCRYPTION_KEYS:-}
-  STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
+  STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
   STORAGE_ROOT: /data/storage
   STAGING_ROOT: /data/staging
-  S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
   S3_BUCKET: ${S3_BUCKET:-ocean-delivery}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
   S3_SECRET_KEY: ${S3_SECRET_KEY:-}
@@ -69,41 +69,6 @@ services:
       resources:
         limits: { cpus: "1", memory: 512m }
 
-  minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-    restart: unless-stopped
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
-      MINIO_BROWSER: "off"
-    volumes: [minio_data:/data]
-    networks: [internal]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 15s
-      timeout: 5s
-      retries: 10
-    deploy:
-      resources:
-        limits: { cpus: "1", memory: 1g }
-
-  # Creates the PRIVATE bucket and an application user (idempotent).
-  minio-init:
-    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
-    depends_on:
-      minio: { condition: service_healthy }
-    networks: [internal]
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-      S3_BUCKET: ${S3_BUCKET:-ocean-delivery}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
-    entrypoint: ["/bin/sh", "/init/minio-init.sh"]
-    volumes: ["./docker/minio-init.sh:/init/minio-init.sh:ro"]
-    restart: "no"
-
   # One-shot migration step. Runs `prisma migrate deploy` + idempotent reference data.
   # Never seeds business data and never resets the database.
   migrate:
@@ -121,7 +86,6 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      minio-init: { condition: service_completed_successfully }
     volumes: [ocean_storage:/data]
     expose: ["3000"]
     networks: [internal, web]
@@ -137,7 +101,6 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      minio-init: { condition: service_completed_successfully }
     volumes: [ocean_storage:/data]
     # "egress" allows outbound SFTP to the allowlisted partner host only (enforced in code).
     networks: [internal, egress]
@@ -158,4 +121,3 @@ volumes:
   postgres_data:
   redis_data:
   ocean_storage:
-  minio_data:

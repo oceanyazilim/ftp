@@ -3,14 +3,14 @@
 1. **Create a Compose project** in Dokploy pointing to this repository (`docker-compose.yml`).
 2. **Environment**: copy `.env.example` into Dokploy's Environment tab and fill:
    `APP_URL` (https), `POSTGRES_PASSWORD`, `AUTH_SECRET`, `CREDENTIAL_ENCRYPTION_KEY`,
-   `MINIO_ROOT_USER/PASSWORD`, `S3_ACCESS_KEY/SECRET_KEY`, `SFTP_ALLOWED_HOSTS`
+   `STORAGE_PROVIDER=local`, `SFTP_ALLOWED_HOSTS`
    (and optionally `SFTP_ALLOWED_PORTS` with the partner-confirmed port).
    Generate secrets with `openssl rand -base64 32`. Store `CREDENTIAL_ENCRYPTION_KEY`
    separately as well (password manager) — it is required to decrypt SFTP credentials after a restore.
 3. **Domain**: in Dokploy → Domains, attach the domain to service `ocean-web`, port `3000`,
    HTTPS via Let's Encrypt. Attach `ocean-web` to Dokploy's proxy network (`dokploy-network`)
    — set `WEB_NETWORK=dokploy-network` and mark it external if your Dokploy version requires it.
-   Do not add domains for postgres/redis/minio.
+   Do not add domains for postgres/redis.
 4. **Deploy**. The `migrate` service runs `prisma migrate deploy` + idempotent reference data
    once per deployment; `ocean-web` and `ocean-worker` start only after it succeeds.
    Containers never seed business data or reset the database on restart.
@@ -31,3 +31,8 @@
 
 Resource limits, restart policies and graceful shutdown (tini, `stop_grace_period`) are set in
 the compose file. All images run as the non-root `node` user.
+
+Back up the shared ocean_storage volume alongside PostgreSQL. Local storage uses
+/data/storage on the same Docker host for web and worker. For external S3 set
+STORAGE_PROVIDER=s3 and supply S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY
+and S3_SECRET_KEY. Switching providers does not transfer existing files.

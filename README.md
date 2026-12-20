@@ -65,9 +65,8 @@ docker compose run --rm -e OCEAN_ADMIN_EMAIL=you@example.com migrate npx tsx scr
 # ↑ ilk yönetici; parola etkileşimli sorulur (bkz. docs/deployment-dokploy.md)
 ```
 
-Servisler: `ocean-web`, `ocean-worker`, `postgres`, `redis`, `minio` (+ tek seferlik `migrate`,
-`minio-init`). Yalnızca `ocean-web` reverse proxy arkasından erişilebilir; PostgreSQL, Redis ve
-MinIO port yayınlamaz. Adım adım: [docs/deployment-dokploy.md](docs/deployment-dokploy.md).
+Web ve worker dosyaları aynı kalıcı `ocean_storage` biriminde saklar.
+PostgreSQL ve Redis dahili ağda çalışır. Kurulum için [Dokploy rehberine](docs/deployment-dokploy.md) bakın.
 
 ## Testler
 
