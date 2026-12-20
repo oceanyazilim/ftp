@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   "release.delete_draft": "Delete draft releases that were never delivered",
   "release.archive": "Archive releases",
   "release.validate": "Run validation",
+  "release.review": "Approve releases or request corrections",
   "release.prepare": "Prepare delivery packages (no network access)",
   "delivery.read": "View deliveries and delivery history",
   "delivery.send": "Send prepared packages to the partner (explicit confirmation)",

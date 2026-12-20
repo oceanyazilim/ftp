@@ -58,9 +58,10 @@ export function buildReleaseFilter(ctx: ServiceContext, q: Partial<ListQuery>): 
   return { AND: and };
 }
 
-export async function listReleases(ctx: ServiceContext, q: ListQuery): Promise<Page<ReleaseListRow>> {
+export async function listReleases(ctx: ServiceContext, q: ListQuery, inReview = false): Promise<Page<ReleaseListRow>> {
   requirePermission(ctx, "release.read");
   const where = buildReleaseFilter(ctx, q);
+  if (inReview) where.review = { is: { state: "IN_REVIEW" } };
   // NULLS LAST is only valid for nullable columns (digitalReleaseDate).
   const primary = q.sort === "digitalReleaseDate" ? { digitalReleaseDate: { sort: q.dir, nulls: "last" as const } } : ({ [q.sort]: q.dir } as Prisma.ReleaseOrderByWithRelationInput);
   const orderBy: Prisma.ReleaseOrderByWithRelationInput[] = [primary, { id: "asc" }];
@@ -242,6 +243,10 @@ export async function createRelease(ctx: ServiceContext, input: { releaseType: "
 
 /** Moves a release back to DRAFT when its content changes after validation, and marks prepared packages stale. */
 async function onContentChanged(tx: Tx, ctx: ServiceContext, releaseId: string, reason: string) {
+  await tx.releaseReview.updateMany({
+    where: { releaseId, state: { in: ["IN_REVIEW", "APPROVED"] } },
+    data: { state: "CHANGES_REQUESTED", revision: { increment: 1 }, decidedById: null, decidedAt: null, note: "" },
+  });
   const r = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { status: true } });
   if (r.status === "READY" || r.status === "VALIDATION_FAILED") {
     await tx.release.update({ where: { id: releaseId }, data: { status: "DRAFT" } });

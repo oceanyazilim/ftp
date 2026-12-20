@@ -262,6 +262,26 @@ describe("delivery", () => {
     await expect(svc.prepareDelivery(adminCtx, S.release, { connectionId: prod.id, redelivery: false })).rejects.toMatchObject({ code: "rules_unconfirmed" });
   });
 
+  it("requires an authorized decision on the current submission", async () => {
+    const u = await svc.createUserWithPassword(adminCtx, { email: "submit@example.test", displayName: "Submitter", roleKey: "AR_MANAGER", password: "Test-Review-1234" });
+    const user = await ctxFor(u.userId, S.orgA);
+    const hash = svc.snapshotHash(await svc.loadSnapshot(S.orgA, S.release));
+    const review = (action: import("@ocean/services").ReviewAction, revision: number, note = "", ctx = adminCtx) =>
+      svc.reviewRelease(ctx, S.release, { action, revision, note, hash });
+    await expect(svc.assertReview(S.release, hash, "PRODUCTION")).rejects.toMatchObject({ code: "review_required" });
+    await review("submit", 0, "", user);
+    await expect(review("approve", 1, "", user)).rejects.toMatchObject({ status: 403 });
+    await expect(svc.prepareDelivery(adminCtx, S.release, { connectionId: S.conn, redelivery: false })).rejects.toMatchObject({ code: "review_required" });
+    await expect(review("return", 1, " ")).rejects.toMatchObject({ status: 422 });
+    await review("return", 1, "Check the credits");
+    expect((await svc.getRelease(user, S.release)).status).toBe("ACTION_REQUIRED");
+    await review("submit", 2, "", user);
+    await expect(review("approve", 1)).rejects.toMatchObject({ code: "review_changed" });
+    await review("approve", 3);
+    await svc.assertReview(S.release, hash, "PRODUCTION");
+    await expect(svc.assertReview(S.release, "changed", "PRODUCTION")).rejects.toMatchObject({ code: "review_required" });
+  });
+
   it("prepares an immutable package without any network connection", async () => {
     const before = sftp.writtenBytes();
     const d = await svc.prepareDelivery(adminCtx, S.release, { connectionId: S.conn, redelivery: false });

@@ -770,6 +770,7 @@ model Release {
   territories   ReleaseTerritory[]
   restrictions  ReleaseDistributionRule[]
   validations   ValidationRun[]
+  review        ReleaseReview?
   deliveries    Delivery[]
   campaigns     PromotionalCampaign[]
   rightsCases   RightsCase[]
@@ -784,6 +785,29 @@ model Release {
   @@index([organizationId, catalogNumber])
   @@index([organizationId, createdAt(sort: Desc)])
   @@map("releases")
+}
+
+enum ReviewState {
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+}
+
+model ReleaseReview {
+  releaseId      String      @id @db.Uuid
+  organizationId String      @db.Uuid
+  state          ReviewState
+  revision       Int         @default(1)
+  snapshotHash   String
+  submittedById  String      @db.Uuid
+  submittedAt    DateTime    @default(now())
+  decidedById    String?     @db.Uuid
+  decidedAt      DateTime?
+  note           String      @default("")
+  release        Release     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, state, submittedAt])
+  @@map("release_reviews")
 }
 
 model ReleaseArtist {

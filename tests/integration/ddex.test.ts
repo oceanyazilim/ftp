@@ -104,6 +104,10 @@ it("a partial track update keeps the AI declaration and lyrics", async () => {
 });
 
 it("uploads the DDEX package with the marker last; the uploaded bytes match the prepared ones", async () => {
+  await expect(svc.prepareDelivery(ctx, releaseId, { connectionId: conn, redelivery: false })).rejects.toMatchObject({ code: "review_required" });
+  const hash = svc.snapshotHash(svc.snapshotFromDetail(await svc.getRelease(ctx, releaseId)));
+  await svc.reviewRelease(ctx, releaseId, { action: "submit", revision: 0, hash });
+  await svc.reviewRelease(ctx, releaseId, { action: "approve", revision: 1, hash });
   first = (await svc.prepareDelivery(ctx, releaseId, { connectionId: conn, redelivery: false })).id;
   const p = await prisma.delivery.findUniqueOrThrow({ where: { id: first } });
   expect(p.status, p.errorSummary ?? "").toBe("PREPARED");

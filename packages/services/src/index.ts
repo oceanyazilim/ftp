@@ -2,6 +2,7 @@ export * from "./core";
 export * from "./queue";
 export * from "./notifications";
 export * from "./releases";
+export * from "./reviews";
 export * from "./partners";
 export * from "./deliveries";
 export * from "./assets";

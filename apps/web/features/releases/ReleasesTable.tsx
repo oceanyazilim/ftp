@@ -12,6 +12,7 @@ import { useUrlParams } from "@/components/ui/table";
 import { useT } from "@/components/shell/I18n";
 
 export interface ReleaseRow {
+  inReview?: boolean;
   id: string; releaseType: string; status: string; deliveryStatus: string; ackStatus: string; title: string; titleVersion: string; upc: string | null;
   catalogNumber: string; digitalReleaseDate: string | null; label: { id: string; name: string } | null; partner: { id: string; name: string } | null;
   artists: { id: string; displayName: string }[]; trackCount: number; lastDeliveryId: string | null; artworkAssetId: string | null; validationErrors: number | null;
@@ -75,7 +76,7 @@ export function ReleasesTable({ rows, prefs, density, perms, emptyTitle }: { row
                   <div className="flex items-center gap-3">
                     <Artwork src={r.artworkAssetId ? `/api/assets/release/${r.artworkAssetId}` : null} size={thumb} />
                     <div className="min-w-0">
-                      <Link href={can("release.update") && r.status !== "ARCHIVED" ? `/catalog/releases/${r.id}/edit` : `/catalog/releases/${r.id}`} className="block truncate font-medium text-ink hover:underline">
+                      <Link href={!r.inReview && can("release.update") && r.status !== "ARCHIVED" ? `/catalog/releases/${r.id}/edit` : `/catalog/releases/${r.id}`} className="block truncate font-medium text-ink hover:underline">
                         {r.title || <span className="text-ink-2">{t("Untitled release")}</span>}{r.titleVersion ? ` (${r.titleVersion})` : null}
                       </Link>
                       <div className="mt-1 flex items-center gap-1.5 text-[13px]">
@@ -94,7 +95,8 @@ export function ReleasesTable({ rows, prefs, density, perms, emptyTitle }: { row
                 </td>
                 <td>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {inDelivery ? <DeliveryStatusPill status={r.deliveryStatus} ack={r.ackStatus} /> : <ReleaseStatus status={r.status} />}
+                    {r.inReview ? <span className="pill bg-warning-bg text-warning">{t("In review")}</span> : inDelivery ? <DeliveryStatusPill status={r.deliveryStatus} ack={r.ackStatus} /> : <ReleaseStatus status={r.status} />}
+                    {!r.inReview && !delivered && r.status !== "ARCHIVED" && <Link className="link text-xs" href={`/catalog/releases/${r.id}`}>{t("Review details")}</Link>}
                     {r.validationErrors ? <span className="inline-flex items-center gap-0.5 text-[12px] text-error" title={t("{count} validation errors", { count: r.validationErrors })}><AlertCircle className="h-3 w-3" />{r.validationErrors}</span> : null}
                   </div>
                 </td>

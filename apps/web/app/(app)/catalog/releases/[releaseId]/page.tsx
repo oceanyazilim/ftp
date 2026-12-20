@@ -1,3 +1,5 @@
+import { snapshotHash, snapshotFromDetail } from "@ocean/services";
+import { ReviewPanel } from "@/features/releases/ReviewPanel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil } from "lucide-react";
@@ -42,7 +44,17 @@ export default async function ReleaseDetailPage({ params, searchParams }: { para
   const missingDuration = r.tracks.some((t) => t.durationMs === null);
   const p = s.prefs;
 
+  const review = await prisma.releaseReview.findUnique({ where: { releaseId } });
+  const hash = snapshotHash(snapshotFromDetail(r));
+  const changed = !!review && review.snapshotHash !== hash;
+  const approved = review?.state === "APPROVED" && !changed;
+  const canSubmit = permitted(s, "release.update") && permitted(s, "release.validate");
+  const canReview = permitted(s, "release.review");
+  const open = (canSubmit || canReview) && r.status !== "ARCHIVED" &&
+    !["PREPARING", "QUEUED", "UPLOADING"].includes(r.deliveryStatus) &&
+    !(r.deliveryStatus === "UPLOADED" && r.ackStatus !== "REJECTED");
   const banner = (() => {
+    if (open && (r.status === "READY" || (review && r.status === "ACTION_REQUIRED"))) return null;
     if (r.status === "ARCHIVED") return <Banner tone="info" title={t("Archived")}>{t("This release is archived.")}</Banner>;
     if (r.status === "ACTION_REQUIRED") return <Banner tone="error" title={t("Action required")}>{t("Review your release before sending.")}</Banner>;
     if (r.deliveryStatus === "UPLOADING" || r.deliveryStatus === "QUEUED") return <Banner tone="info" title={t("Uploading")}>{t("A delivery is in progress. Editing is locked until it finishes.")}</Banner>;
@@ -83,6 +95,9 @@ export default async function ReleaseDetailPage({ params, searchParams }: { para
         <AckPill ack={r.ackStatus} />
       </div>
       <div className="mb-5">{banner}</div>
+      {open && <ReviewPanel key={hash + ":" + review?.revision} id={r.id} hash={hash} revision={review?.revision ?? 0}
+        state={changed ? "CHANGED" : review?.state} note={review?.note} canSubmit={canSubmit}
+        canReview={canReview} canPrepare={permitted(s, "release.prepare")} />}
 
       <div className="mb-6 grid gap-6 border-b border-line pb-6 lg:grid-cols-[176px_1fr_1fr]">
         <div>
@@ -187,7 +202,7 @@ export default async function ReleaseDetailPage({ params, searchParams }: { para
       permitted(s, "partner.manage") || permitted(s, "release.prepare") ? listConnectionsSafe() : Promise.resolve([]),
       permitted(s, "delivery.read") ? releaseDeliveries(s.ctx, releaseId) : Promise.resolve([]),
     ]);
-    return <DistributionPanel releaseId={releaseId} releaseStatus={status} connections={connections} deliveries={deliveries.map((d) => ({ id:d.id, status:d.status, mode:d.mode, ackStatus:d.ackStatus, stale:d.stale, attemptCount:d.attemptCount, createdAt: d.createdAt.toISOString() }))} perms={[...s.ctx.scope.permissions]} prefs={p} />;
+    return <DistributionPanel approved={approved} reviewStarted={!!review} releaseId={releaseId} releaseStatus={status} connections={connections} deliveries={deliveries.map((d) => ({ id:d.id, status:d.status, mode:d.mode, ackStatus:d.ackStatus, stale:d.stale, attemptCount:d.attemptCount, createdAt: d.createdAt.toISOString() }))} perms={[...s.ctx.scope.permissions]} prefs={p} />;
   }
 
   async function listConnectionsSafe() {

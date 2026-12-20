@@ -19,6 +19,7 @@ import { buildConnParams, getAdapterForPartner, loadRuleSet } from "./partners";
 import { loadSnapshot, snapshotHash } from "./releases";
 import { enqueue, enqueueAndWait, redisConnection } from "./queue";
 import { notifyOrg } from "./notifications";
+import { assertReview } from "./reviews";
 
 const target = (c: { host: string; port: number | null; username: string; remoteRoot: string }) => ({ host: c.host, port: c.port, username: c.username, remoteRoot: c.remoteRoot });
 
@@ -103,6 +104,7 @@ export async function prepareDelivery(ctx: ServiceContext, releaseId: string, in
   }
   const hash = snapshotHash(snap);
   const delivery = await prisma.$transaction(async (tx) => {
+    await assertReview(releaseId, hash, mode, tx);
     const d = await tx.delivery.create({
       data: {
         organizationId: orgId(ctx), releaseId, partnerId: partner.id, connectionId: conn.id, mode, status: "PREPARING",
@@ -267,6 +269,7 @@ async function preSendChecks(d: Delivery & { connection: { host: string; usernam
   const blocking = adapter.deliveryGates(rules, d.snapshot as unknown as ReleaseSnapshot).filter((g) => g.blocking);
   if (blocking.length) throw new AppError("rules_unconfirmed", blocking.map((g) => g.message).join(" "), 422);
   const current = await loadSnapshot(d.organizationId, d.releaseId);
+  await assertReview(d.releaseId, d.snapshotHash, d.mode);
   if (snapshotHash(current) !== d.snapshotHash) {
     await prisma.delivery.update({ where: { id: d.id }, data: { stale: true, staleReason: "The release changed after the package was prepared." } });
     throw new AppError("package_stale", "The release changed after this package was prepared. Prepare the package again.", 409);

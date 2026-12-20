@@ -21,7 +21,8 @@ interface Preview {
   redelivery: { allowed: boolean; reason: string; onlyAfterRejection?: boolean };
 }
 
-export function DistributionPanel({ releaseId, connections, deliveries, perms, prefs, releaseStatus }: {
+export function DistributionPanel({ releaseId, connections, deliveries, perms, prefs, releaseStatus, approved, reviewStarted }: {
+  approved: boolean; reviewStarted: boolean;
   releaseId: string; connections: Conn[]; deliveries: DeliveryRow[]; perms: string[]; prefs: FormatPrefs; releaseStatus: string;
 }) {
   const router = useRouter();
@@ -70,7 +71,8 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
   const awaiting = deliveries.find(d => d.status === "UPLOADED" && d.ackStatus === "PENDING");
   const blockedRepeat = !!awaiting || !p?.redelivery.allowed ||
     (p.redelivery.onlyAfterRejection && deliveries.some(d => d.status === "UPLOADED" && d.ackStatus !== "REJECTED"));
-  const canPrepare = p && conn && !conn.missing.length && !loading && p.mode === conn.environment &&
+  const needsApproval = !approved && (reviewStarted || conn?.environment === "PRODUCTION");
+  const canPrepare = !needsApproval && p && conn && !conn.missing.length && !loading && p.mode === conn.environment &&
     (!prior || (redelivery && !blockedRepeat)) && p.validation.errorCount === 0 && blocking.length === 0 &&
     p.plan?.excelFinal && !p.plan.namesAreDefaults && can("release.prepare") && releaseStatus !== "ARCHIVED";
   const active = deliveries.some((d) => ["PREPARING", "QUEUED", "UPLOADING"].includes(d.status));
@@ -101,6 +103,7 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
               <Link className="link" href="/settings/sftp">{t("SFTP configuration")}</Link>
             </div>}
             {p.validation.errorCount > 0 && <Banner tone="error" title={t("{count} validation error(s)", { count: p.validation.errorCount })}>{t("Fix them in the release editor before preparing a package.")} <Link className="link" href={`/catalog/releases/${releaseId}/edit`}>{t("Edit release")}</Link></Banner>}
+            {needsApproval && <Banner tone="info">{t("This version needs approval before distribution.")}</Banner>}
             {!technical && blocking.length > 0 ? <Banner tone="error">{t("Distribution unavailable")}</Banner> : blocking.map((g) => <Banner key={g.rule} tone="error" title={t("Partner rule not confirmed")}>{t(g.message)} <span className="mono text-[12px]">{g.rule}</span></Banner>)}
             {p.validation.gates.filter((g) => !g.blocking).map((g) => <Banner key={g.rule} tone="info">{t(g.message)}</Banner>)}
             {p.planError && <Banner tone="error">{t(p.planError)}</Banner>}

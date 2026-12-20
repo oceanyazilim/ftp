@@ -3,6 +3,7 @@ import type { Permission } from "@ocean/auth";
 import type { ServiceContext } from "./core";
 
 export type NotificationType =
+  | "release.review"
   | "release.validation_failed" | "delivery.package_ready" | "delivery.uploaded" | "delivery.failed" | "delivery.ack_required"
   | "delivery.rejected" | "rights.deadline" | "finance.imported" | "user.invited" | "security.event" | "import.completed";
 
