@@ -1,0 +1,36 @@
+# Secrets / local configuration — never commit
+.env
+.env.*
+!.env.example
+partner-rules.toml
+*.dat
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+secrets/
+
+# Dependencies and build output
+node_modules/
+.next/
+dist/
+out/
+coverage/
+*.tsbuildinfo
+packages/database/generated/
+
+# Runtime data
+/data/
+.storage/
+test-results/
+playwright-report/
+*.log
+
+# Legacy desktop build output
+legacy/desktop/node_modules/
+legacy/desktop/dist/
+legacy/desktop/src-tauri/target/
+
+# Private correspondence and access details
+ftp's/
+yenialdığımızcevap.md
