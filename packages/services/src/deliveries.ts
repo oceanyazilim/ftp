@@ -347,7 +347,7 @@ export async function acknowledgeDelivery(ctx: ServiceContext, id: string, input
     await tx.delivery.update({ where: { id }, data: { ackStatus: input.status } });
     const rel = await tx.release.findUniqueOrThrow({ where: { id: d.releaseId }, select: { status: true, lastDeliveryId: true } });
     const relUpdate: Prisma.ReleaseUpdateInput = rel.lastDeliveryId === id ? { ackStatus: input.status } : {};
-    if (input.status === "REJECTED" && rel.status !== "ARCHIVED") relUpdate.status = "ACTION_REQUIRED";
+    if (rel.lastDeliveryId === id && input.status === "REJECTED" && rel.status !== "ARCHIVED") relUpdate.status = "ACTION_REQUIRED";
     await tx.release.update({ where: { id: d.releaseId }, data: relUpdate });
     if (relUpdate.status) await audit(ctx, { action: "release.status_change", resourceType: "release", resourceId: d.releaseId, before: { status: rel.status }, after: { status: relUpdate.status, reason: "partner rejection" } }, tx);
     await audit(ctx, { action: "delivery.acknowledge", resourceType: "delivery", resourceId: id, before: { ackStatus: d.ackStatus }, after: { ackStatus: input.status, reference: input.reference } }, tx);
@@ -359,6 +359,53 @@ export async function acknowledgeDelivery(ctx: ServiceContext, id: string, input
 }
 
 // ───────────────────────────── DDEX import result ─────────────────────────────
+
+/** Excel has no documented receipt format. Only inspect the original upload paths. */
+export async function inspectExcelFiles(deliveryId: string) {
+  const d = await prisma.delivery.findUniqueOrThrow({
+    where: { id: deliveryId },
+    include: {
+      items: { where: { upload: true }, orderBy: { seq: "asc" } },
+      attempts: { where: { result: "UPLOADED" }, orderBy: { attemptNo: "desc" }, take: 1 },
+    },
+  });
+  if (d.status !== "UPLOADED" || !d.connectionId || !d.items.some(i => i.kind === "EXCEL")) {
+    throw AppError.conflict("Only uploaded Excel packages can be checked.", "bad_state");
+  }
+  const { params, connection } = await buildConnParams(d.connectionId);
+  if (!connection.isActive || connection.environment !== d.mode || !params.trusted ||
+      params.trusted.fingerprint !== d.attempts[0]?.hostKeyFingerprint ||
+      d.targetSummary !== `sftp://${connection.username}@${connection.host}:${connection.port}${d.remoteDir}` ||
+      !d.remoteDir.startsWith(connection.remoteRoot.replace(/\/$/, "") + "/")) {
+    throw AppError.conflict("The original delivery destination has changed.", "destination_changed");
+  }
+  const conn = await SftpConnection.connect(params);
+  try {
+    const files = [];
+    for (const item of d.items) {
+      if (!item.remotePath.startsWith(d.remoteDir + "/") || item.remotePath.split("/").includes("..")) {
+        throw AppError.validation("Invalid delivery path.");
+      }
+      const size = await conn.remoteSize(item.remotePath);
+      files.push({ name: item.deliveryName, state: size === null ? "missing" : BigInt(size) === item.sizeBytes ? "matched" : "changed" });
+    }
+    return { files, checkedAt: new Date().toISOString() };
+  } finally {
+    conn.close();
+  }
+}
+
+export async function checkExcelFiles(ctx: ServiceContext, id: string) {
+  requirePermission(ctx, "delivery.acknowledge");
+  if (!ctx.scope.isSuperAdmin) throw AppError.forbidden();
+  const d = await getScopedDelivery(ctx, id);
+  if (d.status !== "UPLOADED") throw AppError.conflict("The upload is incomplete.", "bad_state");
+  const result = await enqueueAndWait<Awaited<ReturnType<typeof inspectExcelFiles>>>(
+    QUEUES.delivery, "check-excel-files", { deliveryId: id }, 60000);
+  await audit(ctx, { action: "delivery.check_files", resourceType: "delivery", resourceId: id,
+    after: { checkedAt: result.checkedAt, states: result.files.map(f => f.state) } });
+  return result;
+}
 
 export interface ImportResult {
   /** DONE = the partner created a draft; ERROR = the message was refused; PENDING = not processed yet; MISSING = the XML is gone. */

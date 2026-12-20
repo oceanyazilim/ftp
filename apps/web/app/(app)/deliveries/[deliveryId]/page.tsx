@@ -10,6 +10,7 @@ import { Banner, KeyValues, PageHeader, Section } from "@/components/ui/primitiv
 import { AckPill, DeliveryStatusPill } from "@/components/ui/status";
 import { LinkTabs } from "@/components/ui/table";
 import { DeliveryActions } from "@/features/deliveries/DeliveryActions";
+import { CheckFiles } from "@/features/deliveries/CheckFiles";
 import { LiveProgress } from "@/features/deliveries/LiveProgress";
 
 export async function generateMetadata() {
@@ -72,6 +73,8 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
       {d.status === "FAILED" && <div className="mb-4"><Banner tone="error" title={t("Failed: {code}", { code: String(d.errorCode) })}>{d.errorSummary ? t(d.errorSummary) : d.errorSummary}</Banner></div>}
       {d.status === "INTERRUPTED" && <div className="mb-4"><Banner tone="warning" title={t("Interrupted")}>{t(d.errorSummary ?? "The upload stopped.")} {t("It is never resumed automatically; resuming continues from confirmed checkpoints only.")}</Banner></div>}
       {d.status === "UPLOADED" && d.ackStatus === "PENDING" && <div className="mb-4"><Banner tone="warning" title={t("Awaiting acknowledgement")}>{t(ddex ? "Check the import result. A successful import creates a draft." : "Check the release in the account before recording the result. Excel has no confirmed automatic receipt.")}</Banner></div>}
+      {!ddex && d.status === "UPLOADED" && d.ackStatus === "PENDING" && uploads.some(i => i.kind === "EXCEL") &&
+        <CheckFiles id={d.id} upc={snap.upc} />}
       <LiveProgress deliveryId={d.id} initialStatus={d.status} />
 
       <div className="mb-5 grid gap-5 xl:grid-cols-2">

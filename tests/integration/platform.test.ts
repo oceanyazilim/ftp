@@ -4,7 +4,7 @@
  * partner credentials.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readdirSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, existsSync, renameSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -304,6 +304,27 @@ describe("delivery", () => {
     expect(JSON.stringify(ws.getSheetValues())).not.toContain("Prodüktör");
     const rel = await prisma.release.findUniqueOrThrow({ where: { id: S.release } });
     expect(rel).toMatchObject({ deliveryStatus: "UPLOADED", ackStatus: "PENDING", hasBeenDelivered: true });
+  });
+
+  it("checks Excel files without resending or inferring an acknowledgement", async () => {
+    const before = sftp.writtenBytes();
+    const inspect = () => svc.checkExcelFiles(adminCtx, S.delivery);
+    await expect(svc.checkExcelFiles({ ...adminCtx, scope: { ...adminCtx.scope, isSuperAdmin: false } }, S.delivery)).rejects.toMatchObject({ status: 403 });
+    const result = await inspect();
+    expect(result.files.map(f => f.state)).toEqual(["matched", "matched", "matched"]);
+    const file = path.join(sftpRoot, "upload", "0012345678905", "0012345678905.xlsx");
+    const bytes = readFileSync(file);
+    renameSync(file, file + ".done");
+    try {
+      expect((await inspect()).files.at(-1)?.state).toBe("missing");
+      writeFileSync(file, bytes.subarray(0, 10));
+      expect((await inspect()).files.at(-1)?.state).toBe("changed");
+    } finally {
+      renameSync(file + ".done", file);
+    }
+    expect(sftp.writtenBytes()).toBe(before);
+    expect(await prisma.delivery.findUniqueOrThrow({ where: { id: S.delivery } })).toMatchObject({ status: "UPLOADED", ackStatus: "PENDING" });
+    expect(await prisma.partnerAcknowledgement.count({ where: { deliveryId: S.delivery } })).toBe(0);
   });
 
   it("idempotent replay does not create a second job; delivered drafts cannot be deleted", async () => {

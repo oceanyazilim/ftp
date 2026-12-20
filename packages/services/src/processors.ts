@@ -4,7 +4,7 @@
  */
 import { QUEUES, type TransferProgress } from "@ocean/delivery";
 import { convertArtworkJob, inspectAsset } from "./assets";
-import { buildDeliveryPackage, processDeliveryJob, readImportResult } from "./deliveries";
+import { buildDeliveryPackage, processDeliveryJob, readImportResult, inspectExcelFiles } from "./deliveries";
 import { commitImportJob, parseImport } from "./imports";
 import { generateReport } from "./finance";
 import { runConnectionTest } from "./partners";
@@ -34,6 +34,8 @@ export async function processJob(queueName: string, jobName: string, data: Recor
       return runConnectionTest(String(data.connectionId), String(data.actorId));
     case `${QUEUES.delivery}:import-result`:
       return readImportResult(String(data.deliveryId));
+    case `${QUEUES.delivery}:check-excel-files`:
+      return inspectExcelFiles(String(data.deliveryId));
     case `${QUEUES.imports}:parse`:
       return parseImport(String(data.importJobId));
     case `${QUEUES.imports}:commit`:

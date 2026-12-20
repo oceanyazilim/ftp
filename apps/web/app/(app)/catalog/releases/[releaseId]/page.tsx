@@ -46,7 +46,13 @@ export default async function ReleaseDetailPage({ params, searchParams }: { para
     if (r.status === "ARCHIVED") return <Banner tone="info" title={t("Archived")}>{t("This release is archived.")}</Banner>;
     if (r.status === "ACTION_REQUIRED") return <Banner tone="error" title={t("Action required")}>{t("Review your release before sending.")}</Banner>;
     if (r.deliveryStatus === "UPLOADING" || r.deliveryStatus === "QUEUED") return <Banner tone="info" title={t("Uploading")}>{t("A delivery is in progress. Editing is locked until it finishes.")}</Banner>;
-    if (r.deliveryStatus === "UPLOADED" && r.ackStatus === "PENDING") return <Banner tone="warning" title={t("Awaiting acknowledgement")}>{t("Acceptance does not confirm store publication.")}</Banner>;
+    if (r.deliveryStatus === "UPLOADED" && r.ackStatus === "PENDING") return (
+      <Banner tone="warning" title={t("Awaiting acknowledgement")}
+        actions={r.lastDeliveryId && permitted(s, "delivery.read") &&
+          <Link className="btn" href={`/deliveries/${r.lastDeliveryId}`}>{t("View delivery")}</Link>}>
+        {t("Upload complete. We are waiting for a decision. Do not resend this release.")}
+      </Banner>
+    );
     if (r.ackStatus === "ACCEPTED") return <Banner tone="success" title={t("Accepted")}>{t("Acceptance does not confirm store publication.")}</Banner>;
     if (r.status === "READY") return <Banner tone="success" title={t("Ready for delivery")}>{t("Validation passed. Prepare a package in the Distribution tab.")}</Banner>;
     if (r.status === "VALIDATION_FAILED") return <Banner tone="error" title={t("Missing information")}>{t("{count} validation error(s) must be fixed before delivery.", { count: r.validationErrors ?? 0 })}</Banner>;

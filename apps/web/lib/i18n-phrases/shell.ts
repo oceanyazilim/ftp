@@ -3,6 +3,15 @@ import type { Phrases } from "./types";
 /** Area: shell (header, breadcrumbs, sidebar). Keys are the exact English source strings used with t("..."). */
 const phrases: Phrases = {
   tr: {
+    "View delivery": "Teslimatı görüntüle",
+    "Upload complete. We are waiting for a decision. Do not resend this release.": "Yükleme tamamlandı. Kabul veya ret yanıtı bekleniyor. Yayını tekrar göndermeyin.",
+    "Delivery files": "Teslimat dosyaları",
+    "This checks file sizes only. It cannot confirm acceptance or rejection.": "Bu kontrol yalnızca dosya boyutlarını karşılaştırır. Kabul veya ret kararını göstermez.",
+    "Check files on server": "Sunucudaki dosyaları kontrol et",
+    "{count} of {total} files match the uploaded sizes.": "{total} dosyadan {count} tanesinin boyutu yüklenen dosyayla eşleşiyor.",
+    "No longer at the upload path": "Yükleme konumunda bulunamadı",
+    "Size changed": "Boyut değişti",
+    "Confirm the decision in the partner account or by email before recording it. Do not resend.": "Kararı kaydetmeden önce iş ortağının panelinden veya e-postasından doğrulayın. Tekrar göndermeyin.",
     "Additional settings must remain off.": "Ek ayarlar (Additional settings) kapalı kalmalı.",
     "Review the selected stores in Additional settings after import. Store names are not embedded in the package.": "İçe aktarma sonrası Ek ayarlar bölümünde mağazaları kontrol edin. Mağaza adları pakete yazılmaz.",
     "Store selection must be checked after import.": "İçe aktarma sonrası mağaza seçimi kontrol edilmelidir.",
@@ -108,6 +117,15 @@ const phrases: Phrases = {
     "Details": "Detaylar", "Active organization": "Aktif organizasyon", "Toggle sidebar": "Kenar çubuğunu aç/kapat", "Language": "Dil",
   },
   ru: {
+    "View delivery": "Открыть доставку",
+    "Upload complete. We are waiting for a decision. Do not resend this release.": "Загрузка завершена. Ожидаем решения. Не отправляйте релиз повторно.",
+    "Delivery files": "Файлы доставки",
+    "This checks file sizes only. It cannot confirm acceptance or rejection.": "Сверяются только размеры файлов. Это не подтверждает приём или отказ.",
+    "Check files on server": "Проверить файлы на сервере",
+    "{count} of {total} files match the uploaded sizes.": "Размеры совпадают у {count} из {total} файлов.",
+    "No longer at the upload path": "Не найден в папке загрузки",
+    "Size changed": "Размер изменился",
+    "Confirm the decision in the partner account or by email before recording it. Do not resend.": "Перед записью решения проверьте его в кабинете партнёра или в письме. Не отправляйте повторно.",
     "Additional settings must remain off.": "Дополнительные настройки должны оставаться выключенными.",
     "Review the selected stores in Additional settings after import. Store names are not embedded in the package.": "После импорта проверьте площадки в дополнительных настройках. Их названия не передаются в пакете.",
     "Store selection must be checked after import.": "Проверьте площадки после импорта.",

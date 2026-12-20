@@ -45,7 +45,7 @@ export function DeliveryActions({ id, status, stale, perms, ackStatus, ddex }: {
 function AckDialog({ id, open, onOpenChange, current }: { id: string; open: boolean; onOpenChange: (o: boolean) => void; current: string }) {
   const router = useRouter();
   const t = useT();
-  const [status, setStatus] = useState<"ACCEPTED" | "REJECTED" | "PENDING">(current === "ACCEPTED" || current === "REJECTED" ? current : "ACCEPTED");
+  const [status, setStatus] = useState<"ACCEPTED" | "REJECTED" | "PENDING">(current === "ACCEPTED" || current === "REJECTED" ? current : "PENDING");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [receivedAt, setReceivedAt] = useState("");
