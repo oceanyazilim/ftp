@@ -249,25 +249,33 @@ export async function saveConnection(ctx: ServiceContext, id: string | null, inp
   });
 }
 
-/**
- * Host key verification: an administrator confirms that the OBSERVED
- * fingerprint matches the one supplied independently by the partner.
- */
-export async function verifyHostKey(ctx: ServiceContext, id: string, input: { fingerprint: string; algorithm: string; partnerProvidedFingerprint: string }) {
+// First seen by the local SFTP client on 2026-12-12. This is a previous
+// observation, not a partner attestation. Never use it for production.
+const previousTestKey = "SHA256:GnPr8DcweCvhVhaxi19nl7H7YEcK/EplScg9WNtkjbU";
+export async function verifyHostKey(ctx: ServiceContext, id: string, input: { fingerprint: string; algorithm: string } &
+  ({ partnerProvidedFingerprint: string } | { trustPreviousTestKey: true })) {
   requirePermission(ctx, "partner.manage");
   const c = await prisma.partnerConnection.findUnique({ where: { id } });
   if (!c) throw AppError.notFound("Connection");
   if (!c.observedKeyFingerprint || c.observedKeyFingerprint !== input.fingerprint || c.observedKeyAlgorithm !== input.algorithm) {
     throw AppError.conflict("The fingerprint does not match the one observed during the last connection test. Run the test again.", "fingerprint_mismatch");
   }
-  if (input.partnerProvidedFingerprint.trim() !== input.fingerprint) {
+  const previous = "trustPreviousTestKey" in input;
+  if (previous) {
+    if (!ctx.scope.isSuperAdmin || c.environment !== "TEST" || c.host !== "sftp.zvonkodigital.ru" ||
+        c.port !== 11022 || c.username !== "lost_label" || c.remoteRoot !== "/upload" ||
+        c.hostKeyFingerprint || c.hostKeyVerifiedAt || input.algorithm !== "ssh-ed25519" ||
+        input.fingerprint !== previousTestKey) {
+      throw AppError.conflict("Previous test host key or destination does not match.", "fingerprint_mismatch");
+    }
+  } else if (input.partnerProvidedFingerprint.trim() !== input.fingerprint) {
     throw AppError.validation("The fingerprint provided by the partner does not match the server's fingerprint. Do not trust this server.");
   }
   const updated = await prisma.partnerConnection.update({
-    where: { id },
+    where: { id, version: c.version, observedKeyFingerprint: input.fingerprint, observedKeyAlgorithm: input.algorithm },
     data: { hostKeyFingerprint: input.fingerprint, hostKeyAlgorithm: input.algorithm, hostKeyVerifiedAt: new Date(), hostKeyVerifiedById: ctx.scope.userId, version: { increment: 1 } },
   });
-  await audit(ctx, { action: "connection.host_key_verified", resourceType: "partner_connection", resourceId: id, organizationId: null, after: { fingerprint: input.fingerprint, algorithm: input.algorithm } });
+  await audit(ctx, { action: "connection.host_key_verified", resourceType: "partner_connection", resourceId: id, organizationId: null, after: { fingerprint: input.fingerprint, algorithm: input.algorithm, source: previous ? "prior_test_observation" : "partner" } });
   return connectionView(updated);
 }
 
