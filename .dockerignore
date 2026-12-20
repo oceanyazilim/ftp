@@ -1,0 +1,21 @@
+node_modules
+**/node_modules
+**/.next
+**/dist
+data
+legacy
+.env
+.env.*
+!.env.example
+partner-rules.toml
+*.dat
+*.pem
+*.key
+test-results
+playwright-report
+coverage
+.git
+
+# Private correspondence and access details
+ftp's/
+yenialdığımızcevap.md

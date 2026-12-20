@@ -1,0 +1,45 @@
+{
+  "name": "ocean-delivery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ocean Delivery — self-hosted music distribution management platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "packages/partner-adapters/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @ocean/web",
+    "dev:worker": "npm run dev -w @ocean/worker",
+    "build": "npm run db:generate && npm run build -w @ocean/web && npm run build -w @ocean/worker",
+    "typecheck": "npm run db:generate && tsc -p tsconfig.json --noEmit && npm run typecheck -w @ocean/web && npm run typecheck -w @ocean/worker",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test",
+    "db:generate": "prisma generate --schema packages/database/prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema packages/database/prisma/schema.prisma",
+    "db:migrate:dev": "prisma migrate dev --schema packages/database/prisma/schema.prisma",
+    "db:reference": "tsx scripts/seed-reference.ts",
+    "bootstrap:admin": "tsx scripts/bootstrap-admin.ts",
+    "migrate:legacy": "tsx scripts/migrate-legacy.ts",
+    "lint:secrets": "tsx scripts/check-secrets.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1",
+    "@playwright/test": "1.57.0",
+    "@types/node": "22.20.7",
+    "@types/ssh2": "1.15.6",
+    "@types/yauzl": "2.10.3",
+    "esbuild": "0.25.12",
+    "prisma": "6.19.3",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7",
+    "xmllint-wasm": "^5.3.0"
+  }
+}
