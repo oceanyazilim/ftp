@@ -63,7 +63,7 @@ export function SendDialog({ deliveryId, open, onOpenChange, retry }: { delivery
       {err && <Banner tone="error" title={t("Cannot send")}>{err}</Banner>}
       {c && (
         <div className="space-y-4">
-          {c.mode === "TEST" && <Banner tone="warning" title={t("TEST delivery")}>{t("This is a test delivery.")}</Banner>}
+          {c.mode === "TEST" && <Banner tone="warning" title={t("TEST delivery")}>{t("Confirming a test sends real files to the configured destination.")}</Banner>}
           {!!c.storeReview?.length && <Banner tone="warning" title={t("Music platforms")}>
             {c.storeReview.join(" · ")} — {t("Store selection must be checked after import.")}
           </Banner>}

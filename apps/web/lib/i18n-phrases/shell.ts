@@ -3,6 +3,16 @@ import type { Phrases } from "./types";
 /** Area: shell (header, breadcrumbs, sidebar). Keys are the exact English source strings used with t("..."). */
 const phrases: Phrases = {
   tr: {
+    "Production readiness": "Canlıya geçiş kontrolleri",
+    "Last uploaded test": "Son yüklenen test paketi",
+    "Production connection": "Canlı bağlantı",
+    "Check connection": "Bağlantıyı kontrol et",
+    "No test upload yet": "Henüz test paketi yüklenmedi",
+    "Set up a separate production connection": "Ayrı bir canlı bağlantı oluştur",
+    "Blocking rules: {count}": "Gönderimi engelleyen kural sayısı: {count}",
+    "Test-only settings: {count}": "Yalnızca testte kullanılan ayar sayısı: {count}",
+    "Confirm the store selection for production before using the same stores as the test.": "Testte seçilen mağazalar için canlı dağıtım ayarlarını ayrıca doğrulayın.",
+    "Confirming a test sends real files to the configured destination.": "Test gönderimini onayladığınızda dosyalar seçilen hedefe gerçekten yüklenir.",
     "View delivery": "Teslimatı görüntüle",
     "Upload complete. We are waiting for a decision. Do not resend this release.": "Yükleme tamamlandı. Kabul veya ret yanıtı bekleniyor. Yayını tekrar göndermeyin.",
     "Delivery files": "Teslimat dosyaları",
@@ -117,6 +127,16 @@ const phrases: Phrases = {
     "Details": "Detaylar", "Active organization": "Aktif organizasyon", "Toggle sidebar": "Kenar çubuğunu aç/kapat", "Language": "Dil",
   },
   ru: {
+    "Production readiness": "Готовность к рабочему режиму",
+    "Last uploaded test": "Последняя тестовая загрузка",
+    "Production connection": "Рабочее подключение",
+    "Check connection": "Проверить подключение",
+    "No test upload yet": "Тестовых загрузок пока нет",
+    "Set up a separate production connection": "Настроить отдельное рабочее подключение",
+    "Blocking rules: {count}": "Блокирующие правила: {count}",
+    "Test-only settings: {count}": "Настройки только для тестов: {count}",
+    "Confirm the store selection for production before using the same stores as the test.": "Подтвердите выбор площадок перед рабочей отправкой в те же магазины.",
+    "Confirming a test sends real files to the configured destination.": "При подтверждении теста файлы будут отправлены на выбранный сервер.",
     "View delivery": "Открыть доставку",
     "Upload complete. We are waiting for a decision. Do not resend this release.": "Загрузка завершена. Ожидаем решения. Не отправляйте релиз повторно.",
     "Delivery files": "Файлы доставки",

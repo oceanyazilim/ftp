@@ -187,7 +187,7 @@ export default async function ReleaseDetailPage({ params, searchParams }: { para
       permitted(s, "partner.manage") || permitted(s, "release.prepare") ? listConnectionsSafe() : Promise.resolve([]),
       permitted(s, "delivery.read") ? releaseDeliveries(s.ctx, releaseId) : Promise.resolve([]),
     ]);
-    return <DistributionPanel releaseId={releaseId} releaseStatus={status} connections={connections} deliveries={deliveries.map((d) => ({ id:d.id, status:d.status, mode:d.mode, ackStatus:d.ackStatus, stale:d.stale, errorCode:null, remoteDir:"", ruleFingerprint:"", createdAt: d.createdAt.toISOString() }))} perms={[...s.ctx.scope.permissions]} prefs={p} />;
+    return <DistributionPanel releaseId={releaseId} releaseStatus={status} connections={connections} deliveries={deliveries.map((d) => ({ id:d.id, status:d.status, mode:d.mode, ackStatus:d.ackStatus, stale:d.stale, attemptCount:d.attemptCount, createdAt: d.createdAt.toISOString() }))} perms={[...s.ctx.scope.permissions]} prefs={p} />;
   }
 
   async function listConnectionsSafe() {

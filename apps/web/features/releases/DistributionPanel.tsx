@@ -12,13 +12,13 @@ import { SendDialog } from "@/features/deliveries/SendDialog";
 import { useT } from "@/components/shell/I18n";
 
 interface Conn { id: string; name: string; environment: string; host: string; port: number | null; missing: string[] }
-interface DeliveryRow { id: string; status: string; ackStatus: string; mode: string; createdAt: string; stale: boolean; errorCode: string | null; remoteDir: string; ruleFingerprint: string }
+interface DeliveryRow { id: string; status: string; ackStatus: string; mode: string; createdAt: string; stale: boolean; attemptCount: number }
 interface Preview {
   mode: string; planError: string | null; ruleFingerprint: string;
   validation: { errorCount: number; warningCount: number; issues: { severity: string; message: string }[]; gates: { rule: string; blocking: boolean; message: string }[] };
   plan: { format?: "EXCEL" | "DDEX"; remoteDir: string; excelFilename: string; excelViaSftp: boolean; namesAreDefaults: boolean; excelFinal: boolean; testOnlyRules: string[]; items: { seq: number; kind: string; deliveryName: string; remotePath: string; upload: boolean; sizeBytes: number }[] } | null;
   preview: { totalBytes: number } | null;
-  redelivery: { allowed: boolean; reason: string };
+  redelivery: { allowed: boolean; reason: string; onlyAfterRejection?: boolean };
 }
 
 export function DistributionPanel({ releaseId, connections, deliveries, perms, prefs, releaseStatus }: {
@@ -46,14 +46,18 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
   }, [connId, releaseId]);
 
   const prepare = async () => {
+    if (!canPrepare || active || busy) return;
     setBusy(true);
+    setErr(null);
     try {
-      await api(`/api/releases/${releaseId}/prepare`, { body: { connectionId: connId, redelivery } });
+      const result = await api<{ id: string }>(`/api/releases/${releaseId}/prepare`, { body: { connectionId: connId, redelivery } });
       toast("success", t("Preparing…"));
-      router.refresh();
+      if (can("delivery.read")) router.push(`/deliveries/${result.id}`);
+      else { router.refresh(); setBusy(false); }
     } catch (e) {
       setErr((e as Error).message);
-    } finally { setBusy(false); }
+      setBusy(false);
+    }
   };
 
   if (!connections.length) {
@@ -62,7 +66,13 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
   }
   const conn = connections.find((c) => c.id === connId);
   const blocking = p?.validation.gates.filter((g) => g.blocking) ?? [];
-  const canPrepare = p && p.validation.errorCount === 0 && blocking.length === 0 && p.plan?.excelFinal && !p.plan.namesAreDefaults && can("release.prepare") && releaseStatus !== "ARCHIVED";
+  const prior = deliveries.some(d => d.attemptCount > 0);
+  const awaiting = deliveries.find(d => d.status === "UPLOADED" && d.ackStatus === "PENDING");
+  const blockedRepeat = !!awaiting || !p?.redelivery.allowed ||
+    (p.redelivery.onlyAfterRejection && deliveries.some(d => d.status === "UPLOADED" && d.ackStatus !== "REJECTED"));
+  const canPrepare = p && conn && !conn.missing.length && !loading && p.mode === conn.environment &&
+    (!prior || (redelivery && !blockedRepeat)) && p.validation.errorCount === 0 && blocking.length === 0 &&
+    p.plan?.excelFinal && !p.plan.namesAreDefaults && can("release.prepare") && releaseStatus !== "ARCHIVED";
   const active = deliveries.some((d) => ["PREPARING", "QUEUED", "UPLOADING"].includes(d.status));
 
   return (
@@ -71,7 +81,7 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
         {(technical || connections.length > 1) && <div className="flex flex-wrap items-end gap-3">
           <label className="block w-[360px]">
             <span className="label">{t("Distribution target")}</span>
-            <select className="input" value={connId} onChange={(e) => setConnId(e.target.value)}>
+            <select className="input" value={connId} disabled={busy} onChange={(e) => { setP(null); setRedelivery(false); setConnId(e.target.value); }}>
               {connections.map((c) => <option key={c.id} value={c.id}>{technical && c.name + " — "}{c.environment === "TEST" ? "TEST" : t("Production")}{technical && " (" + c.host + ")"}</option>)}
             </select>
           </label>
@@ -81,7 +91,15 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
         {err && <Banner tone="error" title={t("Cannot prepare")}>{t(err)}</Banner>}
         {p && !loading && (
           <>
-            {p.mode === "TEST" && <Banner tone="warning" title={t("TEST mode")}>{t("This is a test delivery.")}</Banner>}
+            {awaiting && <Banner tone="warning" title={t("Awaiting acknowledgement")}
+              actions={<Link className="btn" href={`/deliveries/${awaiting.id}`}>{t("View delivery")}</Link>}>
+              {t("Upload complete. We are waiting for a decision. Do not resend this release.")}
+            </Banner>}
+            {p.mode === "TEST" && !awaiting && <Banner tone="warning" title={t("TEST mode")}>{t("Confirming a test sends real files to the configured destination.")}</Banner>}
+            {technical && <div className="flex flex-wrap gap-4 text-[13px]">
+              <Link className="link" href="/settings/partner-rules">{t("Production readiness")}</Link>
+              <Link className="link" href="/settings/sftp">{t("SFTP configuration")}</Link>
+            </div>}
             {p.validation.errorCount > 0 && <Banner tone="error" title={t("{count} validation error(s)", { count: p.validation.errorCount })}>{t("Fix them in the release editor before preparing a package.")} <Link className="link" href={`/catalog/releases/${releaseId}/edit`}>{t("Edit release")}</Link></Banner>}
             {!technical && blocking.length > 0 ? <Banner tone="error">{t("Distribution unavailable")}</Banner> : blocking.map((g) => <Banner key={g.rule} tone="error" title={t("Partner rule not confirmed")}>{t(g.message)} <span className="mono text-[12px]">{g.rule}</span></Banner>)}
             {p.validation.gates.filter((g) => !g.blocking).map((g) => <Banner key={g.rule} tone="info">{t(g.message)}</Banner>)}
@@ -113,10 +131,10 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
             )}
             <div className="flex flex-wrap items-center gap-3">
               <button className="btn btn-primary" disabled={!canPrepare || busy || active} onClick={prepare}><PackageCheck className="h-4 w-4" />{busy ? t("Preparing…") : t("Prepare package")}</button>
-              {deliveries.some((d) => ["UPLOADED", "FAILED", "INTERRUPTED", "CANCELLED"].includes(d.status)) && (
+              {prior && !awaiting && (
                 <label className="flex items-center gap-2 text-[13px]" title={t(p.redelivery.reason)}>
-                  <input type="checkbox" checked={redelivery} onChange={(e) => setRedelivery(e.target.checked)} disabled={!p.redelivery.allowed} />
-                  {p.redelivery.allowed ? t("Redelivery") : t("Redelivery — blocked: {reason}", { reason: t(p.redelivery.reason) })}
+                  <input type="checkbox" checked={redelivery} onChange={(e) => setRedelivery(e.target.checked)} disabled={blockedRepeat} />
+                  {!blockedRepeat ? t("Redelivery") : t("Redelivery — blocked: {reason}", { reason: t(p.redelivery.reason || "Distribution unavailable") })}
                 </label>
               )}
               <span className="text-[12.5px] text-ink-2">{t("Sending requires separate confirmation.")}</span>
@@ -142,7 +160,7 @@ export function DistributionPanel({ releaseId, connections, deliveries, perms, p
                 {d.status === "PREPARED" && !d.stale && can("delivery.send") && (
                   <button className="btn btn-primary btn-sm mt-2" onClick={() => setSendId({ id: d.id, retry: false })}><Send className="h-3.5 w-3.5" />{t("Send delivery")}</button>
                 )}
-                {["INTERRUPTED", "FAILED"].includes(d.status) && can("delivery.retry") && (
+                {d.attemptCount > 0 && !d.stale && ["INTERRUPTED", "FAILED"].includes(d.status) && can("delivery.retry") && (
                   <button className="btn btn-sm mt-2" onClick={() => setSendId({ id: d.id, retry: true })}>{t("Resume / retry")}</button>
                 )}
               </li>

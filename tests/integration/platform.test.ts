@@ -235,6 +235,19 @@ describe("partner rules, credentials, host key", () => {
     expect(sftp.writtenBytes()).toBe(0); // test never writes
   });
 
+  it("does not transfer test key trust to the production environment", async () => {
+    const config = { partnerId: S.partner, name: "Separate target", host: "127.0.0.1", port: sftp.port,
+      username: "lost_label", remoteRoot: "/upload", authMethod: "PASSWORD" as const,
+      connectTimeoutSec: 10, uploadTimeoutSec: 60, maxRetries: 0, password: SFTP_PASSWORD };
+    const test = await svc.saveConnection(adminCtx, null, { ...config, environment: "TEST" });
+    await svc.requestConnectionTest(adminCtx, test.id);
+    const pinned = await svc.verifyHostKey(adminCtx, test.id, { ...sftp.hostKey, partnerProvidedFingerprint: sftp.hostKey.fingerprint });
+    const production = await svc.saveConnection(adminCtx, test.id, { ...config, version: pinned.version, environment: "PRODUCTION" });
+    expect(production.hostKeyFingerprint).toBeNull();
+    expect(production.observedKeyFingerprint).toBeNull();
+    expect(production.missing).toContain("Verified host key fingerprint");
+  });
+
   it("SSRF: disallowed hosts are refused", async () => {
     const c = await svc.saveConnection(adminCtx, null, { partnerId: S.partner, name: "evil", environment: "TEST", host: "169.254.169.254", port: 22, username: "x", remoteRoot: "/upload", authMethod: "PASSWORD", connectTimeoutSec: 5, uploadTimeoutSec: 60, maxRetries: 0, password: "whatever-pass" });
     const r = await svc.requestConnectionTest(adminCtx, c.id);
@@ -360,7 +373,12 @@ describe("delivery", () => {
     await upload(adminCtx, "audio", d.tracks[0]!.id, makeWav(48000, 24, 2, 1), "b.wav");
     const jpg = await sharp({ create: { width: 1400, height: 1400, channels: 3, background: "#123456" } }).jpeg().toBuffer();
     await upload(adminCtx, "artwork", dupe.id, jpg, "cover.jpg");
+    const superseded = await svc.prepareDelivery(adminCtx, dupe.id, { connectionId: S.conn, redelivery: false });
     const prepared = await svc.prepareDelivery(adminCtx, dupe.id, { connectionId: S.conn, redelivery: false });
+    expect((await svc.getSendConfirmation(adminCtx, superseded.id)).canSend).toBe(false);
+    await svc.cancelDelivery(adminCtx, superseded.id);
+    expect((await svc.getRelease(adminCtx, dupe.id)).lastDeliveryId).toBe(prepared.id);
+    expect((await svc.getSendConfirmation(adminCtx, prepared.id)).canSend).toBe(true);
     expect((await prisma.delivery.findUniqueOrThrow({ where: { id: prepared.id } })).status).toBe("PREPARED");
     const t = (await svc.getRelease(adminCtx, dupe.id)).tracks[0]!;
     expect(t.contributors.find((c) => c.role === "LYRICIST")).toBeUndefined(); // instrumental: lyricist dropped

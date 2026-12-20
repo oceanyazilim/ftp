@@ -27,7 +27,7 @@ async function event(deliveryId: string, level: "info" | "warn" | "error", messa
 }
 
 async function setReleaseDeliveryState(releaseId: string, deliveryId: string, status: DeliveryStatus, extra: Prisma.ReleaseUpdateInput = {}) {
-  await prisma.release.update({ where: { id: releaseId }, data: { deliveryStatus: status, lastDeliveryId: deliveryId, ...extra } });
+  await prisma.release.updateMany({ where: { id: releaseId, lastDeliveryId: deliveryId }, data: { deliveryStatus: status, ...extra } });
 }
 
 // ───────────────────────────── Preview ─────────────────────────────
@@ -114,7 +114,16 @@ export async function prepareDelivery(ctx: ServiceContext, releaseId: string, in
         isRedelivery: prior.length > 0, preparedById: ctx.scope.userId, createdById: ctx.scope.userId,
       },
     });
-    await tx.release.update({ where: { id: releaseId }, data: { deliveryStatus: "PREPARING", lastDeliveryId: d.id } });
+    const claimed = await tx.release.updateMany({
+      where: { id: releaseId, version: snap.version, lastDeliveryId: release.lastDeliveryId,
+        deliveryStatus: { notIn: ["PREPARING", "QUEUED", "UPLOADING"] } },
+      data: { deliveryStatus: "PREPARING", lastDeliveryId: d.id },
+    });
+    if (!claimed.count) throw AppError.conflict("The release changed. Refresh before preparing.", "version_conflict");
+    await tx.delivery.updateMany({
+      where: { releaseId, id: { not: d.id }, status: "PREPARED", stale: false },
+      data: { stale: true, staleReason: "A newer package was requested." },
+    });
     await audit(ctx, { action: "delivery.prepare_requested", resourceType: "delivery", resourceId: d.id, after: { releaseId, mode, ruleFingerprint: d.ruleFingerprint, snapshotHash: hash, testOnlyRules: plan.testOnlyRules } }, tx);
     return d;
   });
@@ -231,10 +240,17 @@ async function getScopedDelivery(ctx: ServiceContext, id: string) {
 }
 
 /** Checks that must pass immediately before a send — re-run by the worker before connecting. */
-async function preSendChecks(d: Delivery & { connection: { host: string; hostKeyFingerprint: string | null; port: number | null; authMethod: string | null; encPassword: string | null; encPrivateKey: string | null; isActive: boolean; environment: string } | null }) {
+async function preSendChecks(d: Delivery & { connection: { host: string; username: string; remoteRoot: string; partnerId: string; hostKeyFingerprint: string | null; port: number | null; authMethod: string | null; encPassword: string | null; encPrivateKey: string | null; isActive: boolean; environment: string } | null }) {
   if (d.stale) throw new AppError("package_stale", d.staleReason ?? "The release changed after this package was prepared. Prepare it again.", 409);
   if (!d.connection || !d.connection.isActive) throw new AppError("connection_missing", "The SFTP connection is missing or inactive.", 422);
   if (d.connection.environment !== d.mode) throw new AppError("mode_mismatch", "The connection environment changed after preparation.", 409);
+  const { username, host, port, remoteRoot, partnerId } = d.connection;
+  if (partnerId !== d.partnerId || d.targetSummary !== `sftp://${username}@${host}:${port ?? "?"}${d.remoteDir}` ||
+      !d.remoteDir.startsWith(remoteRoot.replace(/\/$/, "") + "/")) {
+    throw AppError.conflict("The delivery destination changed. Prepare a new package.", "destination_changed");
+  }
+  const latest = await prisma.release.findUniqueOrThrow({ where: { id: d.releaseId }, select: { lastDeliveryId: true } });
+  if (latest.lastDeliveryId !== d.id) throw AppError.conflict("A newer package was requested.", "package_stale");
   if (!d.connection.hostKeyFingerprint) throw new AppError("host_key_unverified", "The SFTP host key is not verified. Verify it in Settings → SFTP configuration first.", 422);
   if (d.connection.port === null) throw new AppError("port_missing", "The SFTP port is not configured.", 422);
   if (d.connection.host.toLowerCase() === "sftp.zvonkodigital.ru" && d.connection.authMethod !== "KEY_PASSWORD") {
@@ -301,7 +317,11 @@ export async function sendDelivery(ctx: ServiceContext, id: string, body: { conf
       data: { status: "QUEUED", idempotencyKey: body.idempotencyKey, sendRequestedAt: new Date(), sendRequestedById: ctx.scope.userId, errorCode: null, errorSummary: null, version: { increment: 1 } },
     });
     if (res.count !== 1) throw AppError.conflict("The delivery was changed concurrently. Reload and try again.", "version_conflict");
-    await tx.release.update({ where: { id: d.releaseId }, data: { deliveryStatus: "QUEUED", lastDeliveryId: id } });
+    const claimed = await tx.release.updateMany({
+      where: { id: d.releaseId, lastDeliveryId: id, version: d.releaseVersion },
+      data: { deliveryStatus: "QUEUED" },
+    });
+    if (!claimed.count) throw AppError.conflict("The release changed. Refresh before sending.", "package_stale");
     await audit(ctx, {
       action: isRetry ? "delivery.retry_requested" : "delivery.send_requested", resourceType: "delivery", resourceId: id,
       before: { status: d.status }, after: { status: "QUEUED", target: d.targetSummary, ruleFingerprint: d.ruleFingerprint, mode: d.mode },
@@ -690,7 +710,7 @@ export async function releaseDeliveries(ctx: ServiceContext, releaseId: string) 
   await assertReleaseAccess(ctx, releaseId);
   return prisma.delivery.findMany({
     where: { releaseId }, orderBy: { createdAt: "desc" },
-    select: { id: true, status: true, ackStatus: true, mode: true, createdAt: true, finishedAt: true, stale: true, errorCode: true, remoteDir: true, ruleFingerprint: true, partner: { select: { name: true } } },
+    select: { id: true, status: true, ackStatus: true, mode: true, attemptCount: true, createdAt: true, finishedAt: true, stale: true, errorCode: true, remoteDir: true, ruleFingerprint: true, partner: { select: { name: true } } },
   });
 }
 

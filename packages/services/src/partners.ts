@@ -214,7 +214,9 @@ export async function saveConnection(ctx: ServiceContext, id: string | null, inp
     const before = id ? await tx.partnerConnection.findUnique({ where: { id } }) : null;
     if (id && !before) throw AppError.notFound("Connection");
     if (before) assertVersion(before.version, input.version, "connection");
-    const hostChanged = before && (before.host !== input.host || before.port !== input.port);
+    const hostChanged = before && (before.host !== input.host || before.port !== input.port ||
+      before.environment !== input.environment || before.partnerId !== input.partnerId ||
+      before.username !== input.username || before.remoteRoot !== remoteRoot);
     const row = before ?? (await tx.partnerConnection.create({
       data: { partnerId: input.partnerId, name: input.name, environment: input.environment, host: input.host, port: input.port, username: input.username, remoteRoot },
     }));

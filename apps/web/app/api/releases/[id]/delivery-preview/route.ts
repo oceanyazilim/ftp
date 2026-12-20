@@ -13,5 +13,5 @@ export const GET = route({ permission: "release.prepare" }, async ({ ctx, params
     ? [{ blocking: true, rule: "distribution", message: "Distribution unavailable" }] : [] },
     plan: plan && { excelFinal: plan.excelFinal, namesAreDefaults: plan.namesAreDefaults },
     planError: !plan || !plan.excelFinal || plan.namesAreDefaults ? "Distribution unavailable" : null,
-    redelivery: { allowed: redelivery.allowed, reason: redelivery.allowed ? "" : "Distribution unavailable" } };
+    redelivery: { allowed: redelivery.allowed, onlyAfterRejection: redelivery.onlyAfterRejection, reason: redelivery.allowed ? "" : "Distribution unavailable" } };
 });
