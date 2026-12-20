@@ -82,7 +82,9 @@ services:
   ocean-web:
     build: { context: ., target: web }
     restart: unless-stopped
-    environment: *common-env
+    environment:
+      <<: *common-env
+      FIRST_IMPORT_SHA256: ${FIRST_IMPORT_SHA256:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

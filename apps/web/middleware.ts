@@ -32,7 +32,9 @@ export function middleware(req: NextRequest) {
 
   const path = req.nextUrl.pathname;
   const hasSession = req.cookies.has("od.session") || req.cookies.has("__Secure-od.session");
-  if (!hasSession && !PUBLIC.some((r) => r.test(path))) {
+  // The first import validates a secret manifest against an operator-pinned digest.
+  const firstImport = path === "/api/first-import" && req.method === "POST";
+  if (!hasSession && !firstImport && !PUBLIC.some((r) => r.test(path))) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: { code: "unauthorized", message: "Authentication required." } }, { status: 401 });
     }
